@@ -1,10 +1,12 @@
 import { expect, test } from 'vitest';
-import { breed, decode, encode, isMale, karyotype, type AlleleSpec } from '../src/genetics/genotype';
+import { BLANK, breed, decode, encode, isMale, karyotype, type AlleleSpec } from '../src/genetics/genotype';
 import { CATEGORIES, categoryOf, coatName, genotypeFor, phenotype, selectable } from '../src/genetics/phenotype';
+import { eyesOf } from '../src/render/skin';
 import { Rng } from '../src/rng';
+import { randomGenotype } from '../src/genetics/genotype';
 
 const cat = (p: Partial<AlleleSpec>) => encode({
-  sex: 'XX', O: [0, 0], K: [0, 0], A: [0, 0], B: [0, 0], D: [0, 0], Ti: [0, 0], Mc: [0, 0], C: [0, 0], I: [0, 0], ...p,
+  ...BLANK, ...p,
 });
 const N = 20000;
 const litter = (m: number, f: number, xxy?: number) => {
@@ -15,7 +17,7 @@ const share = (gs: number[], fn: (g: number) => boolean) => gs.filter(fn).length
 const near = (v: number, e: number) => expect(Math.abs(v - e), `${v} vs ${e}`).toBeLessThan(0.015);
 
 test('符号化は往復する', () => {
-  const s = decode(cat({ O: [1, 0], K: [2, 1], B: [1, 2], I: [1, 0], C: [0, 1] }));
+  const s = decode(cat({ O: [1, 0], K: [2, 1], B: [1, 2], I: [1, 0], C: [0, 1], Ia: [0, 1], Eb: [1, 0], Sk: [1, 1] }));
   expect(decode(encode(s))).toEqual(s);
 });
 test('性別は1:1', () => near(share(litter(cat({}), cat({ sex: 'XY' })), isMale), 0.5));
@@ -63,4 +65,25 @@ test('選んだ毛色の猫を用意できる', () => {
     expect(isMale(g)).toBe(male);
     expect(coatName(phenotype(g))).not.toContain('undefined');
   }
+});
+test('目の色と肌の濃さは両親から半分ずつ受け継ぐ', () => {
+  const kids = litter(cat({ Ia: [1, 0], Ib: [1, 0], Sk: [1, 0] }), cat({ sex: 'XY', Ia: [1, 0], Ib: [1, 0], Sk: [1, 0] }));
+  [1, 4, 6, 4, 1].forEach((n, i) => near(share(kids, (g) => phenotype(g).iris === i), n / 16));
+  [0.25, 0.5, 0.25].forEach((p, i) => near(share(kids, (g) => phenotype(g).tone === i), p));
+  const pale = litter(cat({ Ia: [0, 0], Ib: [0, 0], Sk: [0, 0] }), cat({ sex: 'XY', Ia: [0, 0], Ib: [0, 0], Sk: [1, 1] }));
+  expect(pale.every((g) => phenotype(g).iris === 0 && phenotype(g).tone === 1)).toBe(true);
+  near(share(litter(cat({ Eb: [1, 0] }), cat({ sex: 'XY' })), (g) => phenotype(g).blueEyed), 0.5);
+});
+test('オッドアイは稀で、遺伝する体質の猫に出る', () => {
+  const r = new Rng(5);
+  const odd = (g: number, seed: number) => { const [a, b] = eyesOf(phenotype(g), seed); return a !== b; };
+  const all = Array.from({ length: 100_000 }, (_, i) => odd(randomGenotype(i % 2 ? 'XY' : 'XX', r), r.int(1 << 24))).filter(Boolean).length / 100_000;
+  expect(all).toBeGreaterThan(0.008);
+  expect(all).toBeLessThan(0.03);
+  const rate = (g: number) => Array.from({ length: N }, (_, i) => odd(g, i)).filter(Boolean).length / N;
+  expect(rate(cat({}))).toBe(0);
+  near(rate(cat({ K: [2, 0] })), 0.15);
+  near(rate(cat({ Eb: [1, 0] })), 0.35);
+  expect(rate(cat({ C: [1, 1], Eb: [1, 0] }))).toBe(0);
+  for (let i = 0; i < 500; i++) { const [a, b] = eyesOf(phenotype(cat({ K: [2, 0] })), i); if (a !== b) expect([a, b]).toContain('blue'); }
 });

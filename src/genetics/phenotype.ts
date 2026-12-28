@@ -16,6 +16,12 @@ export interface Look {
   point: boolean;
   /** 白斑の遺伝子の数 */
   white: 0 | 1 | 2;
+  /** 虹彩の色素の量 */
+  iris: 0 | 1 | 2 | 3 | 4;
+  /** 優性の青い目の遺伝子を持つか */
+  blueEyed: boolean;
+  /** 肌の濃さ */
+  tone: 0 | 1 | 2;
 }
 
 export function phenotype(g: number): Look {
@@ -25,6 +31,7 @@ export function phenotype(g: number): Look {
   const b = Math.min(...alleles(g, 'B')); // B > b > bl
   const dilute = both('D');
   const o = orangeAlleles(g);
+  const count = (...l: ('Ia' | 'Ib' | 'Sk')[]) => l.flatMap((x) => alleles(g, x)).filter((x) => x === 1).length;
   return {
     dominantWhite: k.includes(2),
     pigment: (dilute ? ['blue', 'lilac', 'fawn'] : ['black', 'chocolate', 'cinnamon'])[b] as Pigment,
@@ -35,6 +42,9 @@ export function phenotype(g: number): Look {
     silver: has('I'),
     point: both('C'),
     white: k.filter((x) => x === 1).length as 0 | 1 | 2,
+    iris: count('Ia', 'Ib') as Look['iris'],
+    blueEyed: alleles(g, 'Eb').includes(1),
+    tone: count('Sk') as Look['tone'],
   };
 }
 
@@ -113,5 +123,6 @@ export function genotypeText(g: number): string {
     `A: ${show('A', ['a', 'A'], [1, 0])}`, `B: ${show('B', ['B', 'b', 'bl'], [0, 1, 2])}`,
     `D: ${show('D', ['D', 'd'], [0, 1])}`, `Ti: ${show('Ti', ['+', 'Ti'], [1, 0])}`,
     `Mc: ${show('Mc', ['Mc', 'mc'], [0, 1])}`, `C: ${show('C', ['C', 'cs'], [0, 1])}`, `I: ${show('I', ['i', 'I'], [1, 0])}`,
+    `目1: ${show('Ia', ['p', 'P'], [1, 0])}`, `目2: ${show('Ib', ['p', 'P'], [1, 0])}`, `青い目: ${show('Eb', ['+', 'Eb'], [1, 0])}`, `肌: ${show('Sk', ['s', 'S'], [1, 0])}`,
   ].join('  ');
 }

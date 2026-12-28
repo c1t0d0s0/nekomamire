@@ -139,6 +139,8 @@ dialog canvas.portrait { background: none; aspect-ratio: auto; border-radius: 0;
 dl { margin: 10px 0 0; display: grid; gap: 2px; }
 dt { font-size: .84rem; color: var(--muted); margin-top: 6px; }
 dd { margin: 0; }
+.color { display: inline-flex; align-items: center; gap: 5px; }
+.swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .35); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button { padding: 4px 12px; }
 .genes { font-size: .86rem; }

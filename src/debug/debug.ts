@@ -1,14 +1,11 @@
-import { encode, type AlleleSpec, type Karyotype } from '../genetics/genotype';
+import { BLANK, encode, make, type AlleleSpec, type Karyotype } from '../genetics/genotype';
 import { categoryOf, coatName, genotypeText, phenotype, type Pigment } from '../genetics/phenotype';
 import { AGES, drawCat, POSE_IDS, POSES, type AgeClass, type PoseId } from '../render/poses';
-import { MARKING_NAMES, type EyeColor, type Marking } from '../render/skin';
+import { EYE_NAMES, MARKING_NAMES, type EyeColor, type EyeWish, type Marking } from '../render/skin';
 import { skinFor } from '../render/skins';
 import { h, select } from '../ui/dom';
 
 type Spec = Partial<AlleleSpec>;
-const make = (s: Spec): number => encode({
-  sex: 'XX', O: [0, 0], K: [0, 0], A: [0, 0], B: [0, 0], D: [0, 0], Ti: [0, 0], Mc: [0, 0], C: [0, 0], I: [0, 0], ...s,
-});
 
 const PIGMENTS: Record<Pigment, Spec> = {
   black: {}, blue: { D: [1, 1] }, chocolate: { B: [1, 1] }, lilac: { B: [1, 1], D: [1, 1] },
@@ -175,8 +172,8 @@ export function mountDebug(app: HTMLElement): void {
     sheet.classList.add('poses');
   }
 
-  const built: AlleleSpec = { sex: 'XX', O: [1, 0], K: [1, 0], A: [1, 0], B: [0, 0], D: [0, 1], Ti: [0, 0], Mc: [0, 1], C: [0, 1], I: [0, 0] };
-  let eye: EyeColor | 'auto' = 'auto';
+  const built: AlleleSpec = { ...BLANK, O: [1, 0], K: [1, 0], A: [1, 0], D: [0, 1], Mc: [0, 1], C: [0, 1] };
+  let eye: EyeWish = 'auto';
   let pose: PoseId = 'sit';
   let seed = 20;
   function buildTab(): void {
@@ -213,10 +210,11 @@ export function mountDebug(app: HTMLElement): void {
       orange, locus('KIT(白)', 'K', ['w', 'ws', 'W']), locus('A(縞の有無)', 'A', ['a', 'A']), locus('B(黒の種類)', 'B', ['B', 'b', 'bl']),
       locus('D(希釈)', 'D', ['D', 'd']), locus('Ti(ティックド)', 'Ti', ['+', 'Ti']), locus('Mc(縞の形)', 'Mc', ['Mc', 'mc']),
       locus('C(ポイント)', 'C', ['C', 'cs']), locus('I(シルバー)', 'I', ['i', 'I']),
+      locus('目1(濃さ)', 'Ia', ['p', 'P']), locus('目2(濃さ)', 'Ib', ['p', 'P']), locus('Eb(青い目)', 'Eb', ['+', 'Eb']), locus('肌(濃さ)', 'Sk', ['s', 'S']),
       markingSelect(() => { dirty = true; }),
       select('仕草', POSE_IDS.map((id) => [id, POSES[id].name]), pose, (v) => { pose = v; dirty = true; }),
       select('年齢', ageOptions, age, (v) => { age = v; dirty = true; }),
-      select<EyeColor | 'auto'>('目の色', [['auto', 'おまかせ'], ['gold', '金'], ['green', '緑'], ['copper', '銅'], ['hazel', 'ヘーゼル'], ['blue', '青']], eye, (v) => { eye = v; dirty = true; }),
+      select<EyeWish>('目の色', [['auto', '遺伝子のとおり'], ...(Object.entries(EYE_NAMES) as [EyeColor, string][]), ['odd', 'オッドアイ']], eye, (v) => { eye = v; dirty = true; }),
       select('向き', [['r', '右'], ['l', '左']], left ? 'l' : 'r', (v) => { left = v === 'l'; dirty = true; }),
       h('button', { type: 'button', onclick: () => { seed = randomSeed(); update(); } }, '模様の個体差を引き直す'));
     sheet.replaceChildren(h('div', { className: 'build' }, stage, form));

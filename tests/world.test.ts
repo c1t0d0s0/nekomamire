@@ -3,6 +3,7 @@ import { isMale, randomGenotype } from '../src/genetics/genotype';
 import { Rng } from '../src/rng';
 import { count, cross } from '../src/sim/stats';
 import { advance, createWorld, END_DAY, kinship, NONE, RETIRE_DAYS, YEAR, type World } from '../src/sim/world';
+import { alleles } from '../src/genetics/genotype';
 import { deserialize, serialize } from '../src/storage/codec';
 
 function start(pairs: number, seed: number): World {
@@ -72,7 +73,7 @@ test('分けて進めても、途中で保存・復元しても結果は同じ',
 
 test('壊れた保存データは読み込まない', () => {
   const s = serialize(start(3, 1));
-  expect(() => deserialize(s.replace('"version":1', '"version":9'))).toThrow();
+  expect(() => deserialize(s.replace('"version":2', '"version":9'))).toThrow();
   expect(() => deserialize(s.replace(/.{5}"}$/, '"}'))).toThrow();
 });
 
@@ -84,4 +85,25 @@ test('統計の合計は総数と一致する', () => {
   const rows = cross(w, 'coat', 'sex');
   for (const [k, n] of count(w, 'coat')) expect(sum(rows.get(k)!)).toBe(n);
   expect(count(w, 'sex').get('オス')).toBe(w.cats.filter((c) => isMale(c.genotype)).length);
+});
+
+test('目と肌の遺伝子がない古い記録も読み込め、親子のつじつまが合う', () => {
+  const w = start(8, 2);
+  advance(w, 365 * 6);
+  const now = JSON.parse(serialize(w));
+  // 版 1 は遺伝子型が下位 24 ビット(4 文字)だけだった
+  const old = JSON.stringify({ ...now, version: 1, cats: now.cats.replace(/(.{26})/g, (c: string) => c.slice(2)) });
+  const a = deserialize(old);
+  expect(serialize(deserialize(old))).toBe(serialize(a));
+  expect(a.cats.length).toBe(w.cats.length);
+  expect(a.cats.some((c) => c.mother >= 0)).toBe(true);
+  a.cats.forEach((c, i) => {
+    expect({ ...c, genotype: c.genotype & 0xffffff }).toEqual({ ...w.cats[i], genotype: w.cats[i].genotype & 0xffffff });
+    if (c.mother < 0) return;
+    for (const l of ['Ia', 'Ib', 'Eb', 'Sk'] as const) {
+      const [m, f] = alleles(c.genotype, l);
+      expect(alleles(a.cats[c.mother].genotype, l)).toContain(m);
+      expect(alleles(a.cats[c.father].genotype, l)).toContain(f);
+    }
+  });
 });

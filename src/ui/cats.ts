@@ -2,7 +2,7 @@ import { genotypeText, categoryOf, coatName, phenotype } from '../genetics/pheno
 import { isMale, karyotype } from '../genetics/genotype';
 import { drawCat, type PoseId } from '../render/poses';
 import { ageClass } from '../render/scene';
-import { MARKING_NAMES, type Skin } from '../render/skin';
+import { EYE_NAMES, EYES, MARKING_NAMES, type Skin } from '../render/skin';
 import { skinOfCat } from '../render/skins';
 import { ageText } from '../sim/clock';
 import { nameOf } from '../sim/names';
@@ -67,10 +67,18 @@ export function catDetails(w: World, c: Cat, on: (id: number) => void): HTMLElem
     const chips = h('div', { className: 'chips' }, ...cats.map((x) => h('button', { type: 'button', onclick: () => on(x.id) }, catName(x))));
     return chips;
   };
-  const { marking } = skinOfCat(c);
+  const skin = skinOfCat(c);
+  const { marking, eyes: [one, two] } = skin;
+  const color = (text: string, ...colors: string[]) => h('span', { className: 'color' }, ...[...new Set(colors)].map((x) => {
+    const dot = h('i', { className: 'swatch' });
+    dot.style.background = x;
+    return dot;
+  }), text);
   return h('div', {}, h('div', { className: 'who' }, catPortrait(w, c, 112, 104),
     h('div', {}, h('h2', {}, catName(c)), h('p', {}, `No.${c.id + 1}`), h('p', {}, `${sexText(c)} ${ageText(ageDays(w, c))}`), h('p', {}, coatName(phenotype(c.genotype))))),
-  h('dl', {}, ...(marking === 'none' ? [] : row('白の入り方', MARKING_NAMES[marking])), ...row('避妊・去勢', status(w, c)), ...row('両親', relatives([c.mother, c.father], '最初の猫なので不明')),
+  h('dl', {}, ...row('目の色', color(one === two ? EYE_NAMES[one] : `${EYE_NAMES[one]}と${EYE_NAMES[two]}(オッドアイ)`, EYES[one][0], EYES[two][0])),
+    ...row('鼻', color(skin.noseName, skin.nose)), ...row('肉球', color(skin.padName, ...skin.pads.flat())),
+    ...(marking === 'none' ? [] : row('白の入り方', MARKING_NAMES[marking])), ...row('避妊・去勢', status(w, c)), ...row('両親', relatives([c.mother, c.father], '最初の猫なので不明')),
     ...row('カップル', relatives([c.mate], 'まだいない')), ...row('子', relatives(childrenOf(w, c.id).map((x) => x.id), 'いない')),
     ...row('遺伝子型', h('span', { className: 'genes' }, genotypeText(c.genotype)))));
 }

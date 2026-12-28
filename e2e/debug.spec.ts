@@ -99,3 +99,18 @@ test('靴下やブチの柄を選んで確認できる', async ({ page }, info) 
   await pick.selectOption({ label: '少なめ: 足とお腹が白い' });
   await expect.poll(shot).not.toBe(socks);
 });
+
+test('目の色、オッドアイ、肌の濃さを変えると絵が変わる', async ({ page }, info) => {
+  // 動きを減らす設定では時刻 0 で止まったまま始まるので、まばたきの瞬間に当たらない
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await page.getByRole('button', { name: '組み立て' }).click();
+  await expect.poll(() => blanks(page)).toBe(0);
+  const shot = () => page.locator('.stage canvas').evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+  for (const [label, option] of [['目1(濃さ)', 'P/P'], ['目の色', 'オッドアイ'], ['肌(濃さ)', 'S/S']]) {
+    const before = await shot();
+    await page.getByLabel(label).selectOption({ label: option });
+    await expect.poll(shot).not.toBe(before);
+  }
+  await page.screenshot({ path: info.outputPath('eyes.png') });
+});

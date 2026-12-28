@@ -1,5 +1,5 @@
 import { HEAD_H, HEAD_W, silhouette, tailPoint, type Bones } from './bones';
-import { REACH, WHITE, type Skin } from './skin';
+import { EYES, REACH, WHITE, type Skin } from './skin';
 
 export type Ctx = CanvasRenderingContext2D;
 const { sin, PI, abs } = Math;
@@ -8,7 +8,7 @@ const TAU = PI * 2;
 const LINE = 2.1;
 
 export type Eyes = 'open' | 'closed' | 'happy' | 'half' | 'wide';
-export interface Face { eyes?: Eyes; mouth?: 'w' | 'open' | 'tongue'; look?: [number, number]; down?: boolean }
+export interface Face { eyes?: Eyes; mouth?: 'w' | 'open' | 'tongue'; look?: [number, number]; down?: boolean; /** 足裏をこちらへ向けているか */ soles?: boolean }
 export type AgeClass = 'kitten' | 'adult' | 'senior';
 
 export function line(g: Ctx, path: Path2D, width: number, color: string): void {
@@ -57,9 +57,28 @@ export function drawBody(g: Ctx, skin: Skin, b: Bones, face: Face, age: AgeClass
     g.fillStyle = WHITE;
     g.fill(limbPath(l, 1 - skin.sock));
   };
+  // 肉球。足を上げきるまでは薄く、床に着いた足には描かない
+  const soles = (l: number[], i: number) => {
+    const up = Math.min(1, (l[1] - l[4] - 3) / 5);
+    if (!face.soles || up <= 0) return;
+    g.save();
+    g.globalAlpha *= up;
+    g.translate(l[3], l[4]);
+    g.rotate(Math.atan2(l[4] - l[1], l[3] - l[0]) + PI / 2);
+    g.scale(l[5] / 5.6, l[5] / 5.6);
+    skin.pads[i].forEach((color, k) => {
+      g.fillStyle = color;
+      g.beginPath();
+      if (k === 0) g.ellipse(0, 1.5, 2.5, 1.9, 0, 0, TAU);
+      else g.ellipse([-3.1, -1.1, 1.1, 3.1][k - 1], [-1.1, -2.8, -2.8, -1.1][k - 1], 0.95, 1.15, 0, 0, TAU);
+      g.fill();
+    });
+    g.restore();
+  };
   const limb = (l: number[]) => {
     if (l[7]) { coat(limbPath(l)); sock(l); } // 体の前に出した足だけ、顔や小物の上から塗り直す
     line(g, limbPath(l, 1 - l[6]), LINE, outline);
+    if (l[7]) soles(l, b.legs.indexOf(l));
   };
 
   // 奥の足は胴の後ろに置き、少し暗くして左右を見分けられるようにする
@@ -103,6 +122,7 @@ export function drawBody(g: Ctx, skin: Skin, b: Bones, face: Face, age: AgeClass
   const alpha = g.globalAlpha;
   tail(false);
   for (const l of b.legs) if (!l[7] && l[8] <= 0.5 && l[6] > 0.02) limb(l);
+  b.legs.forEach((l, i) => { if (!l[7]) soles(l, i); });
   if (b.tail[9] > 0.5) tail(true);
   drawHead(g, skin, b, face, age, t, shape);
   for (const l of b.legs) if (l[7] === 1) limb(l);
@@ -134,7 +154,7 @@ function drawHead(g: Ctx, skin: Skin, b: Bones, o: Face, age: AgeClass, t: numbe
     line(g, ear, (LINE * 2) / s, skin.outline);
     g.fillStyle = skin.ears[side < 0 ? 0 : 1];
     g.fill(ear);
-    if (!o.down) { g.fillStyle = '#f0b3aa'; g.fill(new Path2D(INNER)); }
+    if (!o.down) { g.fillStyle = skin.inner[side < 0 ? 0 : 1]; g.fill(new Path2D(INNER)); }
     g.restore();
   }
   g.save();
@@ -162,24 +182,16 @@ function drawFace(g: Ctx, skin: Skin, o: Face, age: AgeClass, t: number, head: n
       line(g, new Path2D(`M${cx - 4.6} ${cy + (d < 0 ? 2 : 0)} q4.6 ${d * 1.4} 9.2 0`), 1.9, ink);
       continue;
     }
-    const [rx, ry] = eyes === 'wide' ? [5.8, 6.4] : age === 'kitten' ? [5.4, 6] : [4.9, 5.5];
-    const eye = new Path2D();
-    eye.ellipse(cx, cy, rx, ry, 0, 0, TAU);
-    g.save();
-    if (eyes === 'half') { const c = new Path2D(); c.rect(cx - 9, cy - 1.4, 18, 12); g.clip(c); }
-    g.fillStyle = skin.eyes[side < 0 ? 0 : 1];
-    g.fill(eye);
-    g.fillStyle = '#2d2321';
+    // 目は目の色の点。明るい毛の上では濃く、暗い毛の上では明るくする。
+    // 片側だけ暗い顔でも、左右で違う色に見えないよう明るさをそろえる
+    const vivid = skin.darkEyes[0] || skin.darkEyes[1];
+    g.fillStyle = EYES[skin.eyes[side < 0 ? 0 : 1]][vivid ? 0 : 1];
+    const [rx, ry] = eyes === 'wide' ? [3.3, 4] : eyes === 'half' ? [2.9, 1.9] : [2.9, 3.5];
     g.beginPath();
-    g.ellipse(cx + lx * 0.2, cy + ly * 0.3, eyes === 'wide' ? 4.6 : 3.6, eyes === 'wide' ? 5.3 : 4.6, 0, 0, TAU);
+    g.ellipse(cx, cy + (eyes === 'half' ? 0.8 : 0), rx, ry, 0, 0, TAU);
     g.fill();
-    g.fillStyle = '#fff';
-    g.beginPath();
-    g.arc(cx + 1.5, cy - (eyes === 'half' ? -0.4 : 2), 1.4, 0, TAU);
-    g.fill();
-    line(g, eye, 1.3, dark ? '#1f1918' : '#4a3a36');
-    g.restore();
-    if (eyes === 'half') line(g, new Path2D(`M${cx - 5.2} ${cy - 1.3} h10.4`), 1.8, ink);
+    if (!dark) { g.strokeStyle = ink; g.lineWidth = 1.2; g.stroke(); }
+    if (eyes === 'half') line(g, new Path2D(`M${cx - 3.9} ${cy - 1.2} h7.8`), 1.7, ink);
   }
   g.fillStyle = 'rgba(240,120,110,.24)';
   for (const side of [-1, 1]) { g.beginPath(); g.ellipse(20 * side + lx, 10.5 + ly, 4.2, 2.6, 0, 0, TAU); g.fill(); }

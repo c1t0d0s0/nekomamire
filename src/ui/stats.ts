@@ -1,3 +1,4 @@
+import { eyesOf } from '../render/skin';
 import { isMale, karyotype } from '../genetics/genotype';
 import { CATEGORIES, categoryOf, coatName, phenotype } from '../genetics/phenotype';
 import { dateText } from '../sim/clock';
@@ -102,6 +103,8 @@ function rare(w: World): { cat: Cat; note: string }[] {
   for (const n of names) freq.set(n, (freq.get(n) ?? 0) + 1);
   const special = w.cats.filter((c) => karyotype(c.genotype) === 'XXY')
     .map((cat) => ({ cat, note: phenotype(cat.genotype).orange === 'mosaic' ? 'オスの三毛・サビ!' : '性染色体が XXY のオス' }));
+  const odd = w.cats.filter((c) => { const [a, b] = eyesOf(phenotype(c.genotype), c.seed); return a !== b; });
+  special.push(...odd.filter((c) => !special.some((s) => s.cat === c)).slice(0, 2).map((cat) => ({ cat, note: `オッドアイ(${odd.length}匹だけ)` })));
   const first = new Set<string>();
   const rest = w.cats.filter((c) => !special.some((s) => s.cat === c)).sort((a, b) => freq.get(names[a.id])! - freq.get(names[b.id])!)
     .filter((c) => { const n = names[c.id]; if (first.has(n)) return false; first.add(n); return true; })

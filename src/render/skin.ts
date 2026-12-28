@@ -67,9 +67,39 @@ function canvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
   return [c, c.getContext('2d')!];
 }
 
-/** 目の色。'auto' は毛色と個体差から決める */
-export const EYES = { gold: '#eab53c', green: '#93b95a', copper: '#cf7f34', hazel: '#b9ad4d', blue: '#66a9d8' } as const;
+/** 目の色。[暗い毛の上の色, 明るい毛の上の色] */
+export const EYES = {
+  green: ['#93c05a', '#4c8428'], hazel: ['#c9c456', '#85801c'], gold: ['#f0bd3c', '#b07d06'],
+  amber: ['#eb9a35', '#b8620c'], copper: ['#d9773a', '#8f3d12'], blue: ['#66b1e6', '#2b7cc0'],
+} as const;
 export type EyeColor = keyof typeof EYES;
+export const EYE_NAMES: Record<EyeColor, string> = { green: '緑', hazel: 'ヘーゼル', gold: '金', amber: 'こはく', copper: '銅', blue: '青' };
+/** 虹彩の色素が少ない順 */
+export const IRIS: EyeColor[] = ['green', 'hazel', 'gold', 'amber', 'copper'];
+
+/** 左右の目の色。青い目やオッドアイになりやすさは遺伝し、実際になるかは猫ごとに決まる。割合はおおまかな値 */
+export function eyesOf(look: Look, seed: number): [EyeColor, EyeColor] {
+  const plain = IRIS[look.iris];
+  if (look.point) return ['blue', 'blue'];
+  const chances: [blue: number, odd: number][] = [[0, 0]];
+  if (look.dominantWhite) chances.push([0.35, 0.15]);
+  else if (look.white) chances.push(look.white === 2 ? [0.01, 0.03] : [0, 0.003]);
+  if (look.blueEyed) chances.push([0.55, 0.35]);
+  const [blue, odd] = chances.reduce((a, b) => (b[0] + b[1] > a[0] + a[1] ? b : a));
+  const r = new Rng(seed ^ 0x3b9ac9f1);
+  const n = r.next();
+  if (n < blue) return ['blue', 'blue'];
+  if (n < blue + odd) return r.chance(0.5) ? ['blue', plain] : [plain, 'blue'];
+  return [plain, plain];
+}
+
+/** 色素のない肌(薄い順)と、毛の色素が出た肌 */
+const PINK = ['#f8c6be', '#ec9d97', '#d47d75'];
+const PINK_NAMES = ['淡いピンク', 'ピンク', '濃いピンク'];
+const BARE: Record<Pigment, [color: string, name: string]> = {
+  black: ['#77676a', '黒'], blue: ['#626c7c', 'グレー'], chocolate: ['#a87562', 'チョコ'],
+  lilac: ['#ad8c97', 'ラベンダー'], cinnamon: ['#b06c54', 'シナモン'], fawn: ['#c8998a', 'フォーン'],
+};
 
 /** 白の入り方。遺伝子型では決まらない個体差で、猫ごとに変わらない */
 export type Marking = 'none' | 'socks' | 'mitted' | 'low' | 'patched' | 'van' | 'high';
@@ -89,6 +119,8 @@ export function markingOf(look: Look, seed: number, wish?: Marking): Marking {
   let n = new Rng(seed ^ 0x51ab7e).next();
   return list.find(([, p]) => (n -= p) < 0)?.[0] ?? list[list.length - 1][0];
 }
+/** 確認用に目の色を指定する。odd はオッドアイ */
+export type EyeWish = EyeColor | 'auto' | 'odd';
 /** ブチの斑点。中心と大きさ */
 type Spot = [x: number, y: number, r: number];
 /** 縦横の見た目の比。斑点を丸く保つ */
@@ -96,10 +128,16 @@ const ASPECT: Record<Layout, number> = { head: 1.25, side: 2.05, curl: 1.6, fron
 
 /** 1 匹ぶんの毛皮。模様は種から決まるので、いつ描いても同じになる */
 export class Skin {
-  readonly eyes: [string, string];
+  readonly eyes: [EyeColor, EyeColor];
   readonly tail: string[] = [];
   readonly ears: [string, string];
+  /** 耳の内側 */
+  readonly inner: [string, string];
   readonly nose: string;
+  readonly noseName: string;
+  /** 足ごとの肉球の色。大きな肉球 1 つと指 4 つ */
+  readonly pads: string[][];
+  readonly padName: string;
   /** 目やヒゲを明るい線で描くほど暗いか。左右で色の違う顔もあるので別々に持つ */
   readonly darkEyes: [boolean, boolean];
   readonly darkCheeks: [boolean, boolean];
@@ -117,7 +155,7 @@ export class Skin {
   private amount: number;
   private tilt: number;
 
-  constructor(readonly look: Look, readonly seed: number, eye: EyeColor | 'auto' = 'auto', wish?: Marking) {
+  constructor(readonly look: Look, readonly seed: number, eye: EyeWish = 'auto', wish?: Marking) {
     this.marking = markingOf(look, seed, wish);
     // 目の色など、ほかの個体差を変えないよう別の乱数を使う
     const m = new Rng(seed ^ 0x2c1b3c6d);
@@ -129,14 +167,8 @@ export class Skin {
     this.amount = look.dominantWhite ? 2 : [0, r.range(0.14, 0.46), r.range(0.56, 0.95)][look.white];
     this.tilt = r.range(-0.22, 0.22);
 
-    const auto = r.next();
-    const odd = r.next();
-    const plain = auto < 0.4 ? EYES.gold : auto < 0.65 ? EYES.green : auto < 0.85 ? EYES.copper : EYES.hazel;
-    let pair: [string, string] = [plain, plain];
-    if (look.point) pair = [EYES.blue, EYES.blue];
-    else if (look.dominantWhite && odd < 0.35) pair = [EYES.blue, EYES.blue];
-    else if (look.dominantWhite && odd < 0.5) pair = auto < 0.5 ? [EYES.blue, plain] : [plain, EYES.blue];
-    this.eyes = eye === 'auto' ? pair : [EYES[eye], EYES[eye]];
+    r.next(); r.next(); // 目の色を個体差で決めていた頃の名残。模様を変えないために引く
+    this.eyes = eye === 'auto' ? eyesOf(look, seed) : eye === 'odd' ? ['blue', look.point ? 'gold' : IRIS[look.iris]] : [eye, eye];
 
     const sample = (layout: Layout, x: number, y: number, striped = false) => {
       if (this.white(layout, x, y) > 0.5) return WHITE;
@@ -157,7 +189,22 @@ export class Skin {
     this.darkEyes = look.point ? [mask, mask] : [dark(-0.42, 0.05), dark(0.42, 0.05)];
     this.darkCheeks = look.point ? [false, false] : [dark(-0.82, 0.45), dark(0.82, 0.45)];
     this.darkMuzzle = luminance(muzzle) < 0.4;
-    this.nose = luminance(muzzle) > 0.62 || look.orange === 'full' ? '#ea9a94' : this.darkMuzzle ? '#8d7472' : '#b9716a';
+
+    // 肌の色。白い毛と茶色の毛の下は色素がなくピンク、黒系の毛の下には毛と同じ色素が出る
+    const pink = PINK[look.tone];
+    const [bare, bareName] = BARE[look.pigment];
+    const pigmented = look.tone === 2 ? mix(bare, '#2e2628', 0.14) : mix(bare, pink, look.tone ? 0.08 : 0.26);
+    const plainAt = (x: number, y: number) => this.white('head', x, y) > 0.5 || this.isOrange('head', x, y);
+    const ear = (x: number) => (plainAt(x, -1.05) ? mix(pink, '#ffffff', 0.12) : mix(pink, pigmented, 0.4));
+    this.inner = [ear(-0.72), ear(0.72)];
+    const brick = look.agouti && !look.point; // 縞のある猫の鼻は、れんが色
+    [this.nose, this.noseName] = plainAt(0, 0.42) ? [pink, PINK_NAMES[look.tone]]
+      : brick ? [mix(pigmented, PINK[2], 0.65), 'れんが色'] : [pigmented, bareName];
+    const p = new Rng(seed ^ 0x7f4a7c15);
+    const allPink = look.dominantWhite || look.white > 0 || look.orange === 'full';
+    const mottled = !allPink && look.orange === 'mosaic';
+    this.pads = [0, 1, 2, 3].map(() => [0, 1, 2, 3, 4].map(() => (allPink || (mottled && p.chance(0.5)) ? pink : pigmented)));
+    this.padName = allPink ? PINK_NAMES[look.tone] : mottled ? `ピンクと${bareName}のまだら` : bareName;
     const deep = !look.dominantWhite && !look.point && look.orange === 'none' && !look.agouti && look.pigment === 'black';
     this.base = look.dominantWhite || (look.white && this.marking !== 'socks' && this.marking !== 'mitted') ? WHITE : look.point ? POINT_BODY : this.flat(look.orange === 'full', false);
     this.outline = deep ? '#2b2726' : '#62504a';

@@ -1,12 +1,14 @@
+import { addTraits } from '../genetics/genotype';
 import { Rng } from '../rng';
 import { NONE, type Cat, type World } from '../sim/world';
 
-/** 1 匹 24 文字。localStorage(約 5MB)に 20 万匹前後が収まる */
+/** 1 匹 26 文字。localStorage(約 5MB)に 20 万匹前後が収まる */
 const DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const VALUE = new Map([...DIGITS].map((c, i) => [c, i]));
-const WIDTH = 24;
 const BIRTH_OFFSET = 20000;
-const VERSION = 1;
+const VERSION = 2;
+/** 版ごとの、遺伝子型の文字数。版 1 には目と肌の遺伝子がない */
+const GENE_WIDTH: Record<number, number> = { 1: 4, 2: 6 };
 
 function put(n: number, width: number): string {
   if (!Number.isInteger(n) || n < 0 || n >= 64 ** width) throw new RangeError(`保存できない値です: ${n}`);
@@ -16,14 +18,16 @@ function put(n: number, width: number): string {
 }
 
 export function serialize(w: World): string {
-  const cats = w.cats.map((c) => put(c.genotype, 4) + put(c.seed, 4) + put(c.birth + BIRTH_OFFSET, 3)
+  const cats = w.cats.map((c) => put(c.genotype, GENE_WIDTH[VERSION]) + put(c.seed, 4) + put(c.birth + BIRTH_OFFSET, 3)
     + put(c.mother + 1, 3) + put(c.father + 1, 3) + put(c.mate + 1, 3) + put(c.due + 1, 3) + put(c.neutered ? 1 : 0, 1));
   return JSON.stringify({ version: VERSION, day: w.day, rng: w.rng.state, cats: cats.join('') });
 }
 
 export function deserialize(text: string): World {
   const d = JSON.parse(text);
-  if (d?.version !== VERSION) throw new Error('対応していない保存データの版です');
+  const genes = GENE_WIDTH[d?.version];
+  if (!genes) throw new Error('対応していない保存データの版です');
+  const WIDTH = genes + 20;
   if (typeof d.cats !== 'string' || d.cats.length % WIDTH || !Number.isInteger(d.day) || !Number.isInteger(d.rng)) {
     throw new Error('保存データが壊れています');
   }
@@ -41,10 +45,12 @@ export function deserialize(text: string): World {
       return n;
     };
     const c: Cat = {
-      id, genotype: get(4), seed: get(4), birth: get(3) - BIRTH_OFFSET,
+      id, genotype: get(genes), seed: get(4), birth: get(3) - BIRTH_OFFSET,
       mother: get(3) - 1, father: get(3) - 1, mate: get(3) - 1, due: get(3) - 1, neutered: get(1) === 1,
     };
     if (c.mother >= id || c.father >= id || c.mate >= total || (c.due !== NONE && c.mate === NONE)) throw new Error('保存データが壊れています');
+    // 親は必ず先に並んでいるので、順に補えば親子のつじつまが合う
+    if (d.version === 1) c.genotype = addTraits(c.genotype, new Rng(c.seed ^ 0x6e7e5), cats[c.mother]?.genotype, cats[c.father]?.genotype);
     cats.push(c);
   }
   return { day: d.day, rng: new Rng(d.rng), cats };

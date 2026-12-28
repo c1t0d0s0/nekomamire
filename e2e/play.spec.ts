@@ -93,6 +93,9 @@ test('留守の間も時間が進み、部屋や猫を見て回れる', async ({
     await page.mouse.click(box.x + box.width * (0.1 + ((i * 0.37) % 0.7)), box.y + box.height * (0.6 + ((i * 0.23) % 0.35)));
   }
   await expect(aside).toContainText('遺伝子型');
+  await expect(aside).toContainText('目の色');
+  await expect(aside).toContainText('肉球');
+  await page.screenshot({ path: info.outputPath('panel.png') });
   await aside.getByRole('button', { name: '追いかける' }).click();
   await page.waitForTimeout(300);
   await page.screenshot({ path: info.outputPath('panel.png') });
@@ -200,7 +203,7 @@ test('書き出し、やり直し、読み込みができる', async ({ page }, 
   await page.getByRole('button', { name: '毛色図鑑' }).click();
   await expect(page.getByRole('dialog', { name: '毛色図鑑' })).toContainText('三毛とサビ');
   await expect(page.getByRole('dialog', { name: '毛色図鑑' })).toContainText('ブチ');
-  await page.locator('article', { hasText: '白の入り方' }).scrollIntoViewIfNeeded();
+  await page.locator('article h2', { hasText: '目の色' }).evaluate((e) => e.scrollIntoView({ block: 'start' }));
   await page.screenshot({ path: info.outputPath('guide.png') });
   await page.getByRole('dialog').getByRole('button', { name: '閉じる' }).click();
   await page.getByRole('button', { name: 'メニュー' }).click();
@@ -234,4 +237,18 @@ test('別のタブで開いたら、前のタブは止まる', async ({ page, co
   await expect(other.locator('.when')).toContainText('10匹');
   await expect(page.locator('.banner')).toContainText('別のタブ');
   await expect(other.locator('.banner')).toBeHidden();
+});
+
+test('目と肌の遺伝子がなかった頃の記録も続きから遊べる', async ({ page }) => {
+  await begin(page);
+  await page.getByRole('button', { name: '一時停止' }).click();
+  const save = JSON.parse(await page.evaluate(() => localStorage.getItem('nekomamire')!));
+  const world = JSON.parse(save.world);
+  save.world = JSON.stringify({ ...world, version: 1, cats: world.cats.replace(/(.{26})/g, (c: string) => c.slice(2)) });
+  await page.goto('/?debug');
+  await page.evaluate((t) => localStorage.setItem('nekomamire', t), JSON.stringify(save));
+  await page.goto('/');
+  await expect(page.locator('.when')).toContainText('10匹 / 1部屋');
+  await page.getByRole('button', { name: '時間を進める' }).click();
+  await expect.poll(async () => JSON.parse(JSON.parse(await page.evaluate(() => localStorage.getItem('nekomamire')!)).world).version, { timeout: 30_000 }).toBe(2);
 });

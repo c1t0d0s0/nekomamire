@@ -8,9 +8,9 @@ const TAU = PI * 2;
 
 export interface Age { name: string; scale: number; head: number }
 export const AGES: Record<AgeClass, Age> = {
-  kitten: { name: '子猫', scale: 0.62, head: 1.04 },
-  adult: { name: '成猫', scale: 1, head: 0.86 },
-  senior: { name: '高齢猫', scale: 0.98, head: 0.86 },
+  kitten: { name: '子猫', scale: 0.62, head: 0.94 },
+  adult: { name: '成猫', scale: 1, head: 0.77 },
+  senior: { name: '高齢猫', scale: 0.98, head: 0.77 },
 };
 
 const frac = (v: number) => v - Math.floor(v);
@@ -229,7 +229,7 @@ const poses = {
       const hit = max(0, sin(t * 6.8));
       return sitting(t, {
         head: [-3 + a * 1.5, 0, a * 0.07], left: [-19 - hit * 2, -34 - hit * 5], right: [21 + (x - 21) * hit * 0.55, -34 + (y + 40) * hit * 0.6],
-        face: { eyes: 'wide', look: [2.5 + a, -2], mouth: hit > 0.7 ? 'open' : 'w' }, tail: 1.6,
+        face: { eyes: 'wide', look: [2.5 + a, -2], mouth: hit > 0.7 ? 'open' : 'w', soles: true }, tail: 1.6,
       });
     },
     front(g, t) {
@@ -272,7 +272,7 @@ const poses = {
         bones: body('belly', [-19, -15, 15.5], [8, -15 + k * 0.5, 15], [27, -27 + k * 0.8, 0.35 + k * 0.04],
           [[-20, -20, 7.5, -15 + k * 4, -38, 5.6], [-10, -20, 7.5, -3 + q * 4, -40, 5.6], [6, -22, 6.5, 12 + q * 4, -41, 5.6], [12, -22, 6.5, 20 - k * 3, -40, 5.6]],
           [-31, -9, -42, -4, -48, -8, -54, -16 + k * 4]),
-        face: { eyes: 'happy', mouth: 'open' },
+        face: { eyes: 'happy', mouth: 'open', soles: true },
       };
       return { ...s, bones: place(s.bones, -34) };
     },
@@ -329,7 +329,7 @@ const poses = {
         bones: body('belly', [-20, -15 - b * 0.3, 15.5 + b * 0.5], [9, -15 - b * 0.3, 15 + b * 0.6], [33, -28, 1.28],
           [[-22, -19, 7.5, -30, -34, 5.6], [-13, -19, 7.5, -12, -37, 5.6], [2, -22, 6.5, -1 + paw, -37, 5.4], [10, -22, 6.5, 13 + paw, -39, 5.4]],
           [-32, -9, -44, -4, -52, -5, -60, -7 + sin(t * 1.2) * 2]),
-        face: { eyes: 'closed', mouth: 'open' },
+        face: { eyes: 'closed', mouth: 'open', soles: true },
       };
     },
     front: zzz(48, -64),
@@ -340,7 +340,7 @@ const poses = {
       const b = sin(t * 1.5) * 0.6;
       const flick = max(0, sin(t * 0.9)) ** 4 * 6;
       return {
-        bones: body('side', [-18, -14 - b * 0.4, 14.5 + b], [9, -14 - b * 0.4, 14.5 + b], [27, -24 - b * 0.3, 0.32],
+        bones: body('side', [-18, -14 - b * 0.4, 14.5 + b], [9, -14 - b * 0.4, 14.5 + b], [27, -27 - b * 0.3, 0.32],
           [[-19, -8, 7, -1, -5.4, 5.4, 0.6], [-16, -8, 7, -10, -6, 5.4], [6, -9, 6.5, 25, -5.2, 5.2, 0.6, 1], [8, -9, 6.5, 40, -5.2, 5.2]],
           [-31, -8, -44, -4, -52, -4, -59, -7 - flick]),
         face: { eyes: 'closed' },
@@ -354,7 +354,7 @@ const poses = {
     at(t) {
       const k = sin(t * 0.6);
       return {
-        bones: body('front', [0, -14, 14], [0, -20, 14], [0, -42 + k * 1.5, sin(t * 0.4) * 0.03],
+        bones: body('front', [0, -14, 14], [0, -20, 14], [0, -49 + k * 1.5, sin(t * 0.4) * 0.03],
           [[-5, -10, 6, -5, -8, 5], [5, -10, 6, 5, -8, 5], [-15, -28, 5.4, -15, -23, 5.8, 1, 2], [15, -28, 5.4, 15, -23, 5.8, 1, 2]],
           [0, -10, 4, -10, 8, -10, 10, -10], [0, -23, 21, 23, 0]),
         face: { eyes: k > 0.1 ? 'half' : 'closed' },
