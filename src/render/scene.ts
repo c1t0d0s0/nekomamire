@@ -1,8 +1,9 @@
 import { Rng } from '../rng';
 import { monthOf } from '../sim/clock';
-import { floorOf, PER_FLOOR, type Mansion } from '../sim/mansion';
+import { GAP, type Mansion, type Trip } from '../sim/mansion';
 import { ageDays, RETIRE_DAYS, type Cat, type World } from '../sim/world';
-import { doorsOf, drawPlace, seasonOf, sizeFor, type Size } from './room';
+import { along, gateTo, PASS_TIME, through, wayOf, type Threshold } from './passage';
+import { doorsOf, drawPlace, seasonOf, sizeFor, type Door, type Size } from './room';
 import type { Perch } from './art';
 import { blocker, clearance, heading, nearness, turnBy, type Body, type Bounds } from './steer';
 import { AGES, BUMP_TIME, drawCat, JUMP_TIME, LEAP_TIME, leapAt, Motion, POSES, RUN_SPEED, WALK_SPEED, type AgeClass, type PoseId } from './poses';
@@ -31,17 +32,45 @@ interface Actor {
   hop?: { from: Spot; to: Spot; onto?: number; t: number };
   /** 飛び降りたあとに向かう先 */
   after?: { x: number; y: number; run: boolean };
+  /** 出入り口を通っている途中。p は 0 で手前、1 で見えなくなる。wait 秒待ってから通る */
+  pass?: { door: Door; p: number; coming: boolean; wait: number };
+  /** 廊下での道のり。from から出て points を通り、to へ入る */
+  route?: Route;
+  /** いまの場所が狭いので、次は必ず移る */
+  restless?: boolean;
+  /** 進めない間、相手との間隔をどれだけ詰めるか。0〜1 */
+  tight?: number;
   partner?: Actor; hiddenBy?: Actor; leaving: boolean; shown: number; motion: Motion;
   /** 取っておいた絵。ゆっくりした仕草は毎コマ描き直さない */
   still?: { canvas: HTMLCanvasElement; key: string; at: number };
 }
+/** leg は、0 で出入り口から離れる、1 で行き先の近くへ、2 で順番待ち、3 で出入り口へ */
+interface Route { from: number; to: number; trip: Trip; points: [number, number][]; leg: 0 | 1 | 2 | 3; /** 行き詰まって寄り道している */ aside?: boolean }
 /** 家具の上での仕草。横になる仕草は広い場所だけ */
 const ON_PERCH: [PoseId, number][] = [['sit', 4], ['loaf', 5], ['ammonite', 5], ['groom', 3]];
 const ON_WIDE: [PoseId, number][] = [...ON_PERCH, ['side', 4], ['hesoten', 3]];
 /** 奥行き方向の動きを、横の動きの何倍とみなすか。床は斜め上から見ているので縦に縮んでいる */
 const DEEP = 1 / 0.6;
 /** 猫が床をふさぐ半径。横は画面の幅、奥行きは画面の縦で表す */
-const HALF = { long: 33, deep: 12 };
+const HALF = { long: 46, deep: 34 };
+/** 廊下は広く空いているので、見た目も重ならないだけの間をあける */
+const WIDE = { long: 50, deep: 36 };
+const PACE = 100;
+/** 仕草ごとの絵の広がり。左端、右端、高さ(成猫、右向き、足元の中央が原点)。ひげやしっぽの先は少し除く */
+const EXTENT: Partial<Record<PoseId, [number, number, number]>> = {
+  sit: [-42, 28, 78], loaf: [-55, 42, 62], groom: [-42, 28, 76], stretch: [-50, 58, 70], scratch: [-53, 47, 84], wand: [-42, 55, 90], ball: [-53, 72, 66],
+  wrestle: [-88, 98, 76], cuddle: [-66, 66, 80], ammonite: [-36, 45, 56], gomen: [-57, 53, 55], hesoten: [-62, 58, 52], side: [-60, 54, 60], box: [-44, 44, 76],
+};
+const STANDING: [number, number, number] = [-48, 48, 72];
+/** 画面の上で絵が占める範囲。左、上、右、下 */
+type Rect = [number, number, number, number];
+/** 重なっている割合。小さいほうの面積に対する比 */
+const overlap = (a: Rect, b: Rect): number => {
+  const [w, h] = [Math.min(a[2], b[2]) - Math.max(a[0], b[0]), Math.min(a[3], b[3]) - Math.max(a[1], b[1])];
+  return w > 0 && h > 0 ? (w * h) / Math.min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1])) : 0;
+};
+/** これより重ならなければ、よいことにする(耳やしっぽが触れる程度) */
+const TOUCH = 0.08;
 const WEIGHTS: Record<AgeClass, [PoseId, number][]> = {
   kitten: [['jump', 3], ['ball', 4], ['wand', 4], ['wrestle', 5], ['sit', 3], ['ammonite', 3], ['hesoten', 2], ['cuddle', 2], ['scratch', 1], ['box', 1], ['gomen', 1]],
   adult: [['sit', 5], ['loaf', 5], ['groom', 4], ['stretch', 2], ['scratch', 3], ['wand', 2], ['ball', 2], ['jump', 2], ['wrestle', 2],
@@ -74,54 +103,83 @@ export class Scene {
   private perches: Perch[] = [];
   /** 部屋を開いた直後か。家具の上にも何匹か置いておく */
   private fresh = false;
+  /** ドアの開き具合。0 で閉まっている */
+  private open = new Map<number, number>();
   private bg?: { canvas: HTMLCanvasElement; key: string };
   private readonly still = matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(readonly canvas: HTMLCanvasElement, readonly world: World, readonly mansion: Mansion) {}
 
   show(place: number): void {
+    // 廊下で見ていた猫がちょうど部屋に着いたなら、ドアから入ってくるところを見せる
+    const coming = new Set(this.place < 0 ? this.actors.keys() : []);
     this.place = place;
+    const { clientWidth: cw, clientHeight: ch } = this.canvas;
+    if (cw && ch) this.size = sizeFor(cw, ch); // 並べる前に、いまの画面の広さに合わせる
+    this.open.clear();
     this.openedAt = this.clock;
     this.actors.clear();
     this.perches = [];
     this.fresh = true;
     this.bg = undefined;
-    if (place >= 0) for (const id of this.mansion.catsIn(place)) this.enter(id, false);
+    if (place >= 0) for (const id of this.mansion.catsIn(place)) this.enter(id, coming.has(id));
   }
 
   private enter(id: number, fromDoor: boolean): void {
     const cat = this.world.cats[id];
     const mother = this.actors.get(cat.mother);
     const a: Actor = { id, cat, skin: skinOfCat(cat), x: 0, y: 0, left: this.rng.chance(0.5), yaw: 0, dir: 0, bumped: -99, best: Infinity, since: 0, pose: 'sit', t: this.rng.range(0, 60), until: 0, leaving: false, shown: 0, motion: new Motion() };
-    if (fromDoor && !(mother && ageDays(this.world, cat) < 5)) [a.x, a.y] = [DOOR.x, DOOR.y];
+    const door = fromDoor && !(mother && ageDays(this.world, cat) < 5) ? doorsOf(this.place, this.mansion.rooms, this.size)[0] : undefined;
+    if (door) {
+      [a.x, a.y] = [DOOR.x, DOOR.y];
+      const ahead = [...this.actors.values()].filter((o) => o.pass?.coming).length;
+      if (!this.still.matches) a.pass = { door, p: 1, coming: true, wait: 0.35 + ahead * GAP };
+    }
     else if (mother && ageDays(this.world, cat) < 90) {
-      a.x = clamp(mother.x + this.rng.range(-0.09, 0.09));
-      a.y = clamp(mother.y + this.rng.range(-0.08, 0.12));
-    } else [a.x, a.y] = this.spot();
+      [a.x, a.y] = this.spot(a, [mother.x, mother.y]);
+    } else [a.x, a.y] = this.spot(a);
     this.actors.set(id, a);
-    if (fromDoor && a.y === DOOR.y) this.wander(a); else this.settle(a);
+    if (a.pass) { a.pose = 'walk'; return; }
+    if (door) this.wander(a); else this.settle(a);
     a.until = this.clock + this.rng.range(1, 14);
   }
 
-  /** ほかの猫から離れた場所を選ぶ */
-  private spot(): [number, number] {
+  /** 絵が占める範囲。歩いている猫は、行き先に座るものとして見る */
+  private rect(a: Actor, pose: PoseId = a.pose, spot?: Spot): Rect {
+    const at = spot ?? (a.goal ? this.ground({ ...a, x: a.goal.x, y: a.goal.y }) : a.hop ? a.hop.to : this.spotOf(a));
+    const [x0, x1, top] = (a.goal && !spot ? undefined : EXTENT[pose]) ?? STANDING;
+    const k = at.k * AGES[ageClass(ageDays(this.world, a.cat))].scale;
+    return [at.x + (a.left ? -x1 : x0) * k, at.y - top * k, at.x + (a.left ? -x0 : x1) * k, at.y];
+  }
+  /** その場所でその仕草をすると、ほかの猫とどれだけ重なるか */
+  private crowding(a: Actor, pose: PoseId, spot?: Spot, except?: Actor): number {
+    const me = this.rect(a, pose, spot);
+    let worst = 0;
+    for (const o of this.actors.values()) {
+      if (o === a || o === except || o.hiddenBy || o.leaving || o.then?.with === a) continue;
+      worst = Math.max(worst, overlap(me, this.rect(o)));
+      // 部屋に並べるときは、歩き出そうとしている猫の、いまの場所も避ける
+      if (this.fresh && o.goal) worst = Math.max(worst, overlap(me, this.rect(o, 'walk', this.ground(o))));
+    }
+    return worst;
+  }
+  /** ほかの猫と重ならない場所を選ぶ。near があればそのそばから探す */
+  private spot(a: Actor, near?: [number, number]): [number, number] {
     let best: [number, number] = [0.5, 0.5];
-    let far = -1;
-    const { w, h, floor } = this.size;
-    for (let i = 0; i < 8; i++) {
-      const [x, y] = [this.rng.range(0.07, 0.93), this.rng.range(0.06, 1)];
-      let d = 9;
-      for (const o of this.actors.values()) {
-        const [ox, oy] = o.goal ? [o.goal.x, o.goal.y] : [o.x, o.y];
-        d = Math.min(d, Math.hypot((x - ox) * w, (y - oy) * (h - floor) * 1.4) / 100);
-      }
-      if (d > far) { far = d; best = [x, y]; }
+    let low = Infinity;
+    const { w, deep } = this.plane();
+    for (let i = 0; i < 60 && low > 0; i++) {
+      const [x, y] = near
+        ? [clamp(near[0] + (this.rng.range(-1, 1) * (50 + i * 5)) / w), clamp(near[1] + (this.rng.range(-1, 1) * (50 + i * 6)) / deep, 0, 1)]
+        : [this.rng.range(0.07, 0.93), this.rng.range(0.06, 1)];
+      const v = this.crowding(a, 'walk', this.ground({ ...a, x, y }));
+      if (v < low) { low = v; best = [x, y]; }
     }
     return best;
   }
   private wander(a: Actor): void {
     if (a.perch === undefined && this.rng.chance(0.4) && this.seek(a)) return;
-    const [x, y] = this.spot();
+    const [x, y] = this.spot(a);
     const age = ageClass(ageDays(this.world, a.cat));
     this.go(a, x, y, this.rng.chance({ kitten: 0.55, adult: 0.25, senior: 0.03 }[age]));
   }
@@ -156,12 +214,20 @@ export class Scene {
   }
   /** 床でふさいでいる範囲。家具の上や、飛び乗る途中なら無い */
   private body(a: Actor, x = a.x, y = a.y): (Body & { of: Actor }) | undefined {
+    // 廊下では、出入り口を通っている間もその前をふさいでおく
+    if (a.pass && !(a.route && a.pass.wait < 1 && (a.pass.coming || a.pass.p < 0.7))) return undefined;
     if (a.hiddenBy || a.ghost || (a.hop && a.hop.onto !== undefined)) return undefined;
     if (a.perch !== undefined && !(this.perches[a.perch].depth > 0)) return undefined;
     const { w, deep } = this.plane();
     const k = (0.8 + y * 0.28) * (ageClass(ageDays(this.world, a.cat)) === 'kitten' ? 0.62 : 1);
-    const turn = a.goal ? Math.abs(Math.sin(a.yaw)) : 0; // 奥や手前を向くと、横幅は狭く奥行きは長い
-    return { of: a, x: x * w, y: y * deep, rx: (HALF.long * (1 - turn * 0.42) + (a.partner ? 24 : 0)) * k, ry: HALF.deep * (1 + turn * 0.35) * DEEP * k };
+    const { long, deep: thick } = this.place < 0 ? WIDE : HALF;
+    const still = this.place >= 0 && !a.goal && !a.pass && EXTENT[a.pose];
+    if (still) {
+      const z = (0.8 + y * 0.28) * AGES[ageClass(ageDays(this.world, a.cat))].scale;
+      return { of: a, x: x * w + ((still[0] + still[1]) / 2) * (a.left ? -z : z), y: y * deep, rx: ((still[1] - still[0]) / 2) * z, ry: thick * DEEP * z };
+    }
+    const turn = a.goal || a.pass ? Math.abs(Math.sin(a.yaw)) : 0; // 奥や手前を向くと、横幅は狭く奥行きは長い
+    return { of: a, x: x * w, y: y * deep, rx: long * (1 - turn * 0.42) * k, ry: thick * (1 + turn * 0.1) * DEEP * k };
   }
   private others(a: Actor): (Body & { of: Actor })[] {
     const mate = a.then?.with;
@@ -173,20 +239,27 @@ export class Scene {
     const [dx, dy] = [goal.x * w - a.x * w, (goal.y - a.y) * deep];
     const d = Math.hypot(dx, dy);
     const age = ageClass(ageDays(this.world, a.cat));
-    const top = (goal.run ? 175 : 50) * (age === 'adult' ? 1 : 0.8);
+    const top = (a.route ? PACE : goal.run ? 175 : 50) * (age === 'adult' ? 1 : 0.8);
     if (d <= top * dt) { a.x = goal.x; a.y = goal.y; this.arrive(a); return; }
     if (d < a.best - 4) { a.best = d; a.since = this.clock; }
-    if (this.clock - a.since > 3.5) {
+    // 混んでいて進めないときは、少しずつ間隔を詰めて通る。進めるようになったら元に戻す
+    a.tight = clamp((a.tight ?? 0) + (this.clock - a.since > 0.7 ? dt : -dt * 0.5), 0, 1);
+    if (a.route && this.clock - a.since > 3) { this.sidestep(a); return; }
+    // 部屋を出る猫が進めないときは、ふさいでいる猫が場所をゆずる
+    if (a.leaving && this.clock - a.since > 0.8) this.makeWay(a, Math.atan2(dy, dx));
+    if (this.clock - a.since > (a.leaving ? 9 : 3.5)) {
       if (a.leaving) a.ghost = true; else { this.giveUp(a); return; }
     }
     const me = this.body(a) ?? { x: a.x * w, y: a.y * deep, rx: 1, ry: 1 };
     const others = a.ghost ? [] : this.others(a);
+    const thin = a.careless ? 0.3 : 1 - a.tight * (a.route || a.leaving ? 0.65 : 0.5); // よそ見をしている猫は、体が触れるまで止まらない
+    me.rx *= thin; me.ry *= thin;
     const straight = Math.atan2(dy, dx);
     const reach = Math.min(d, a.careless ? 1 : goal.run ? 150 : 95);
     const seen = a.careless ? others.filter((o) => nearness(me, o) < 1) : others;
     const way = heading(me, straight, a.dir, reach, seen, bounds);
     // 目的地に先客がいたら、その手前で止まる
-    if (!a.leaving && !a.then && d < 70 && clearance(me, straight, others, bounds) < d - 2) {
+    if (!a.leaving && !a.route && !a.then && d < 70 && clearance(me, straight, others, bounds) < d - 2) {
       if (!a.climb) { this.arrive(a); return; }
       if (d < 45 && !this.perches[a.climb[0]].flat) { this.arrive(a); return; }
     }
@@ -211,11 +284,29 @@ export class Scene {
     if (Math.abs(c) > 0.3) a.left = c < 0;
     a.yaw += (Math.atan2(Math.sin(a.dir), Math.abs(c)) - a.yaw) * Math.min(1, dt * 7);
   }
+  private makeWay(a: Actor, angle: number): void {
+    const { w, deep } = this.plane();
+    let best: Actor | undefined;
+    let low = 1.9;
+    for (const o of this.others(a)) {
+      if (o.of.goal || o.of.pass || o.of.hop || o.of.leaving || o.of.pose === 'bump') continue;
+      const me = this.body(a) ?? { x: a.x * w, y: a.y * deep, rx: 1, ry: 1 };
+      // 後ろにいる猫は関係ない
+      if (Math.abs(turnBy(angle, Math.atan2(o.y - me.y, o.x - me.x))) > 1.7) continue;
+      const n = nearness(me, o);
+      if (n < low) { low = n; best = o.of; }
+    }
+    if (!best) return;
+    this.release(best);
+    this.wander(best);
+  }
   private giveUp(a: Actor): void {
     a.goal = a.then = a.climb = undefined;
     a.pose = 'sit';
     a.t = 0;
-    a.until = this.clock + this.rng.range(1.5, 5);
+    // 重なったまま座りこまず、すぐ別の場所へ向かう
+    a.restless = this.crowding(a, 'sit') > TOUCH;
+    a.until = this.clock + (a.restless ? this.rng.range(0.2, 0.8) : this.rng.range(1.5, 5));
   }
   /** a が o にぶつかる。どちらも驚いて、少し離れる */
   private bump(a: Actor, o: Actor): void {
@@ -253,18 +344,19 @@ export class Scene {
     return false;
   }
   /** 空いていて、その猫が登れる場所 */
-  private open(a: Actor): number[] {
+  private reachable(a: Actor): number[] {
     const days = ageDays(this.world, a.cat);
     if (days < 60) return [];
     const top = days >= RETIRE_DAYS ? 72 : 999; // 高齢猫は低いところまで
     return this.perches.flatMap((p, i) => {
       if (p.pass || this.size.floor - p.y > top) return [];
+      if (this.crowding(a, 'ammonite', this.perchSpot(p)) > TOUCH) return []; // すぐ前や隣に猫がいる
       for (let j: number | undefined = i; j !== undefined; j = this.perches[j].via) if (this.taken(j, a)) return [];
       return [i];
     });
   }
   private seek(a: Actor): boolean {
-    const list = this.open(a);
+    const list = this.reachable(a);
     if (!list.length || a.leaving) return false;
     const i = this.rng.pick(list);
     const path = [i];
@@ -292,18 +384,8 @@ export class Scene {
     if (Math.abs(to.x - from.x) > 3) a.left = to.x < from.x;
   }
   private hopDown(a: Actor, p: Perch): void {
-    // 下にほかの猫がいないところを選ぶ
-    const others = this.others(a);
-    let far = -1;
-    let to: [number, number] = [a.x, 0];
-    for (let i = 0; i < 12; i++) {
-      const [x, y] = [clamp(p.x / this.size.w + this.rng.range(-0.05, 0.05) * (1 + i * 0.2)), this.rng.range(0, 0.05 + i * 0.012)];
-      const me = this.body({ ...a, perch: undefined, hop: undefined }, x, y)!;
-      const room = Math.min(9, ...others.map((o) => nearness(me, o)));
-      if (room > far) { far = room; to = [x, y]; }
-      if (room > 1.1) break;
-    }
-    [a.x, a.y] = to;
+    [a.x, a.y] = this.spot({ ...a, perch: undefined, hop: undefined, goal: undefined }, [p.x / this.size.w, 0.05]);
+    a.y = Math.min(a.y, 0.16);
     this.hop(a, this.ground(a));
   }
   private next(a: Actor): void {
@@ -340,30 +422,62 @@ export class Scene {
     this.fresh = false;
     for (const a of [...this.actors.values()].sort(() => this.rng.next() - 0.5)) {
       if (a.goal || a.partner || a.hiddenBy) continue;
-      const list = this.open(a);
+      const list = this.reachable(a);
       if (list.length && this.rng.chance(0.45)) { this.put(a, this.rng.pick(list)); a.until = this.clock + this.rng.range(4, 30); }
     }
   }
 
   private arrive(a: Actor): void {
+    if (a.route) { this.reached(a); return; }
     a.goal = undefined;
     const plan = a.then;
     a.then = undefined;
-    if (a.leaving) { this.actors.delete(a.id); return; }
+    if (a.leaving) {
+      const door = doorsOf(this.place, this.mansion.rooms, this.size)[0];
+      if (!door || this.still.matches) { this.actors.delete(a.id); return; }
+      a.pass = { door, p: 0, coming: false, wait: 0 };
+      a.pose = 'walk';
+      return;
+    }
     if (a.climb) { this.next(a); return; }
-    if (plan && this.idle(plan.with)) {
+    if (plan && this.idle(plan.with) && this.crowding(a, plan.pose, this.ground({ ...a, x: (a.x + plan.with.x) / 2, y: plan.with.y }), plan.with) <= TOUCH) {
       a.pose = plan.pose; a.t = 0; a.partner = plan.with; plan.with.hiddenBy = a;
       a.x = (a.x + plan.with.x) / 2; a.y = plan.with.y;
       a.until = this.clock + this.rng.range(8, 18);
     } else this.settle(a);
   }
-  private idle(o: Actor): boolean { return this.actors.get(o.id) === o && o.perch === undefined && !o.hop && !o.goal && !o.partner && !o.hiddenBy && !o.leaving; }
+  /** 出入り口を通る。通り終えたら部屋を歩き出すか、いなくなる */
+  private walkThrough(a: Actor, dt: number): void {
+    const { pass } = a;
+    if (!pass) return;
+    a.yaw += ((pass.coming ? Math.PI / 2 : -Math.PI / 2) - a.yaw) * (pass.coming ? 1 : Math.min(1, dt * 9));
+    if ((pass.wait -= dt) > 0) return;
+    a.t += dt * 0.9;
+    pass.p += ((pass.coming ? -1 : 1) * dt) / PASS_TIME;
+    if (pass.p > 0 && pass.p < 1) return;
+    a.pass = undefined;
+    if (!pass.coming) { this.actors.delete(a.id); return; }
+    // 手前を向いたまま歩き出し、行き先へ少しずつ向き直る
+    a.dir = Math.PI / 2;
+    a.goal = { x: a.x, y: a.y, run: false };
+    this.wander(a);
+  }
+  private idle(o: Actor): boolean { return !o.pass && this.actors.get(o.id) === o && o.perch === undefined && !o.hop && !o.goal && !o.partner && !o.hiddenBy && !o.leaving; }
 
   private settle(a: Actor): void {
     a.climb = undefined;
     const age = ageClass(ageDays(this.world, a.cat));
     const on = a.perch === undefined ? undefined : this.perches[a.perch];
-    const list = on ? (on.w >= 45 ? ON_WIDE : ON_PERCH) : WEIGHTS[age];
+    // その場でしても、ほかの猫と重ならない仕草だけから選ぶ
+    const all = on ? (on.w >= 45 ? ON_WIDE : ON_PERCH) : WEIGHTS[age];
+    const list = all.filter(([p]) => POSES[p].duo || this.crowding(a, p) <= TOUCH);
+    if (!list.some(([p]) => !POSES[p].duo)) { // どれも重なるなら、少しして別の場所へ移る
+      a.pose = 'sit';
+      a.t = 0;
+      a.until = this.clock + this.rng.range(0.3, 1.2);
+      a.restless = true;
+      return;
+    }
     let n = this.rng.next() * list.reduce((s, [, k]) => s + k, 0);
     const pose = list.find(([, k]) => (n -= k) < 0)![0];
     a.pose = pose;
@@ -371,20 +485,21 @@ export class Scene {
     a.until = this.clock + (pose === 'jump' ? JUMP_TIME * (1 + this.rng.int(3)) : POSES[pose].kind === '寝姿' ? this.rng.range(14, 40) : this.rng.range(5, 13));
     if (on) a.until = this.clock + this.rng.range(10, 30);
     if (!POSES[pose].duo) return;
-    a.pose = 'sit';
-    const mates = [...this.actors.values()].filter((o) => o !== a && this.idle(o) && ageClass(ageDays(this.world, o.cat)) === age);
+    const single = list.filter(([p]) => !POSES[p].duo);
+    a.pose = (single.find(([p]) => p === 'sit') ?? this.rng.pick(single))[0];
+    const mates = [...this.actors.values()].filter((o) => o !== a && this.idle(o) && ageClass(ageDays(this.world, o.cat)) === age && this.crowding(a, pose, this.ground(o), o) <= TOUCH);
     if (!mates.length) return;
     const mate = (pose === 'cuddle' && mates.find((o) => o.id === a.cat.mate)) || this.rng.pick(mates);
     a.then = { pose, with: mate };
     mate.until = Math.max(mate.until, this.clock + 12);
-    this.go(a, clamp(mate.x + (a.x < mate.x ? -0.04 : 0.04)), mate.y, false);
+    this.go(a, clamp(mate.x + ((a.x < mate.x ? -62 : 62) * this.ground(mate).k * AGES[age].scale) / this.size.w), mate.y, false);
   }
   private release(a: Actor): void {
     const o = a.partner;
     a.partner = undefined;
     if (!o) return;
     o.hiddenBy = undefined;
-    const gap = 26 / this.size.w;
+    const gap = (40 * this.ground(a).k * AGES[ageClass(ageDays(this.world, a.cat))].scale) / this.size.w; // 並んで座れるだけ離れる
     [a.x, o.x] = [clamp(a.x - gap), clamp(a.x + gap)];
     o.y = a.y;
     o.pose = 'sit';
@@ -397,6 +512,7 @@ export class Scene {
     const here = new Set(this.mansion.catsIn(this.place));
     for (const id of here) if (!this.actors.has(id)) this.enter(id, true);
     for (const a of [...this.actors.values()]) {
+      if (a.pass) { this.walkThrough(a, dt); continue; }
       if (!here.has(a.id) && !a.leaving) {
         if (a.hiddenBy) this.release(a.hiddenBy);
         this.release(a);
@@ -413,65 +529,167 @@ export class Scene {
       if (a.goal) { this.travel(a, dt); continue; }
       if (a.pose === 'bump') this.recoil(a, dt);
       a.t += this.still.matches ? 0 : dt;
+      // 見落としがあっても、重なったまま居続けないようにする
+      if (!a.restless && a.pose !== 'bump' && Math.floor(this.clock + a.id * 0.37) !== Math.floor(this.clock - dt + a.id * 0.37) && this.crowding(a, a.pose) > TOUCH * 2) {
+        a.restless = true;
+        a.until = Math.min(a.until, this.clock + this.rng.range(0.2, 1.5));
+      }
+      if (a.restless && this.clock > a.until && this.crowding(a, a.pose) <= TOUCH) { a.restless = false; a.until += this.rng.range(3, 9); } // 相手が先に移った
       if (this.clock > a.until) {
         this.release(a);
-        if (this.rng.chance(a.perch === undefined ? 0.45 : 0.6)) this.wander(a); else this.settle(a);
+        const move = a.restless || this.rng.chance(a.perch === undefined ? 0.34 : 0.6);
+        a.restless = false;
+        if (move) this.wander(a); else this.settle(a);
       }
     }
   }
 
+  // ---- 廊下
   private corridor(dt: number): Actor[] {
-    const list: Actor[] = [];
-    const f = floorOf(this.place);
-    const at = (p: number) => (p >= 0 && floorOf(p) === f ? 0.3 + (p % PER_FLOOR) * 0.19 : 0.1);
+    const doors = doorsOf(this.place, this.mansion.rooms, this.size);
     for (const [id, trip] of this.mansion.trips) {
-      if (this.mansion.place[id] !== this.place) continue;
-      let a = this.actors.get(id);
-      if (!a) {
-        const cat = this.world.cats[id];
-        a = { id, cat, skin: skinOfCat(cat), x: 0, y: 0.12 + ((id * 0.618) % 1) * 0.75, left: false, yaw: 0, dir: 0, bumped: -99, best: Infinity, since: 0, pose: 'walk', t: id, until: 0, leaving: false, shown: 0, motion: new Motion() };
-        this.actors.set(id, a);
-      }
-      const k = clamp((this.mansion.clock - trip.start) / (trip.end - trip.start), 0, 1);
-      const [x0, x1] = [at(trip.from), at(trip.to)];
-      const lag = ageDays(this.world, a.cat) < 90 ? (((id * 0.37) % 1) - 0.5) * 0.1 : 0;
-      a.x = clamp(x0 + (x1 - x0) * k + lag);
-      a.left = x1 < x0;
-      const age = ageClass(ageDays(this.world, a.cat));
-      a.t = this.still.matches ? 0 : id + ((a.left ? 1 - a.x : a.x) * this.size.w) / (this.spotOf(a).k * AGES[age].scale * WALK_SPEED);
-      list.push(a);
+      if (this.mansion.place[id] === this.place && !this.actors.has(id)) this.depart(id, trip, doors);
     }
-    for (const id of this.actors.keys()) if (this.mansion.place[id] !== this.place) this.actors.delete(id);
-    this.yieldWay(list, dt);
-    return list;
+    this.fresh = false;
+    for (const a of [...this.actors.values()]) this.stroll(a, dt, doors);
+    return [...this.actors.values()].filter((a) => !a.pass || a.pass.wait < 1);
+  }
+  /** 廊下に加わる。開いた直後だけは途中から、あとは必ず出入り口から */
+  private depart(id: number, trip: Trip, doors: Door[]): void {
+    const [from, to] = [gateTo(doors, this.place, trip.from), gateTo(doors, this.place, trip.to)];
+    if (!from || !to) return;
+    const cat = this.world.cats[id];
+    const { w, deep } = this.plane();
+    const [x0, x1] = [from, to].map((d) => (d.x + d.w / 2) / w);
+    // 右へ行く猫は手前、左へ行く猫は奥を歩くので、正面からぶつかりにくい。家族は近くを歩く
+    const lead = trip.start * 7.31 % 1;
+    const [near, far] = [115 / deep, Math.min(0.97, 500 / deep)];
+    const y = near + (far - near) * ((x1 > x0 ? 0.5 : 0) + 0.5 * ((lead + (id * 0.618 % 1) * 0.35) % 1));
+    const dx = x1 - x0;
+    const bulge = Math.abs(dx) < 0.16 ? 0.14 : 0; // 隣り合う階段の間でも、廊下をひとまわりする
+    const points: [number, number][] = [[clamp(x0 + dx * 0.22 + bulge), y], [clamp(x1 + (bulge ? bulge / 2 : (-Math.sign(dx) * 88) / w)), near + (y - near) * 0.2]];
+    const a: Actor = { id, cat, skin: skinOfCat(cat), x: x0, y: 0, left: x1 < x0, yaw: Math.PI / 2, dir: Math.PI / 2, bumped: -99, best: Infinity, since: 0, pose: 'walk', t: id, until: 0, leaving: false, shown: 0, motion: new Motion(),
+      route: { from: from.to, to: to.to, trip, points, leg: 0 } };
+    const mother = this.actors.get(cat.mother);
+    const born = !this.fresh && mother?.route?.trip === trip && ageDays(this.world, cat) < 5;
+    const u = (this.mansion.clock - trip.start) / (trip.end - trip.start);
+    if (born && !mother.pass) { a.route!.leg = mother.route!.leg > 1 ? 1 : mother.route!.leg; this.placeNear(a, mother.x, mother.y); }
+    else if (this.fresh && u > 0.12) {
+      const at = along([[x0, 0], ...points], Math.min(1, u / 0.85));
+      a.route!.leg = at.leg > 0 ? 1 : 0;
+      this.placeNear(a, at.x, at.y);
+    } else a.pass = { door: from, p: 1, coming: true, wait: Infinity };
+    this.actors.set(id, a);
+    if (!a.pass) this.aim(a, points[a.route!.leg]);
+  }
+  /** (x, y) のそばで、ほかの猫と重ならない場所に置く */
+  private placeNear(a: Actor, x: number, y: number): void {
+    const { w, deep } = this.plane();
+    const others = this.others(a);
+    const low = 90 / deep; // 出入り口の前はあけておく
+    let far = -1;
+    for (let i = 0; i < 40 && far < 1.1; i++) {
+      const [px, py] = [clamp(x + (this.rng.range(-14, 14) * i) / w), clamp(y + (this.rng.range(-14, 14) * i) / deep, low, 1)];
+      const me = this.body({ ...a, pass: undefined, goal: undefined }, px, py)!;
+      const room = Math.min(9, ...others.map((o) => nearness(me, o)));
+      if (room > far) { far = room; a.x = px; a.y = py; }
+    }
+  }
+  private aim(a: Actor, [x, y]: [number, number]): void {
+    a.goal = { x, y, run: false };
+    a.pose = 'walk';
+    a.best = Infinity;
+    a.since = this.clock;
+  }
+  /** 出入り口の前は、出る猫と入る猫が同時には使わない */
+  private gateBusy(gate: number, me: Actor, entering: boolean): boolean {
+    for (const o of this.actors.values()) {
+      const { route: r, pass } = o;
+      if (o === me || !r) continue;
+      if (entering && r.from === gate && ((pass?.coming && pass.wait < 1) || (!pass && r.leg === 0 && o.y * this.plane().deep < 100))) return true;
+      // 待っている猫がいれば、出るほうが譲る。入るほうは続けて通れる
+      if (!entering && r.to === gate && (r.leg === 2 || (r.leg === 3 && (pass ? pass.p < 0.7 : !r.aside)))) return true;
+    }
+    return false;
+  }
+  private stroll(a: Actor, dt: number, doors: Door[]): void {
+    const r = a.route!;
+    const { w, deep } = this.plane();
+    const [from, to] = [r.from, r.to].map((n) => doors.find((d) => d.to === n));
+    if (!from || !to) { this.actors.delete(a.id); return; }
+    if (a.pass) {
+      const { pass } = a;
+      pass.door = pass.coming ? from : to;
+      a.x = (pass.door.x + pass.door.w / 2) / w;
+      a.y = 0;
+      a.tight = 0;
+      a.yaw += ((pass.coming ? Math.PI / 2 : -Math.PI / 2) - a.yaw) * (pass.coming ? 1 : Math.min(1, dt * 9));
+      if (pass.wait === Infinity) {
+        // 出られないうちに行き先へ着く時刻を過ぎたら、見えないまま移ったことにする
+        if (this.mansion.trips.get(a.id) !== r.trip) { this.actors.delete(a.id); return; }
+        if (this.gateBusy(r.from, a, false)) return;
+        const front = this.body({ ...a, pass: { ...pass, wait: 0 } })!;
+        if (this.others(a).some((o) => nearness(front, o) < 1.05)) return;
+        pass.wait = 0.3;
+      }
+      if ((pass.wait -= dt) > 0) return;
+      if (!this.still.matches) a.t += dt * 0.9;
+      pass.p += ((pass.coming ? -1 : 1) * dt) / PASS_TIME;
+      if (pass.p > 0 && pass.p < 1) return;
+      a.pass = undefined;
+      if (!pass.coming) { this.actors.delete(a.id); return; }
+      a.dir = Math.PI / 2;
+      this.aim(a, r.points[0]);
+      return;
+    }
+    const front: [number, number] = [(to.x + to.w / 2) / w, 0];
+    if (r.leg === 1 || r.leg === 2) {
+      // 行き先の近くまで来たら、空いていれば入り、ふさがっていれば待つ
+      const close = r.leg === 2 || Math.hypot((a.x - front[0]) * w, (a.y - front[1]) * deep) < 210;
+      if (close && !this.gateBusy(r.to, a, true)) { r.leg = 3; r.aside = false; this.aim(a, front); }
+      else if (r.leg === 2) {
+        a.t += this.still.matches ? 0 : dt;
+        return;
+      }
+    }
+    if (r.leg < 2 && a.goal && Math.hypot((a.x - a.goal.x) * w, (a.y - a.goal.y) * deep) < 32) { this.reached(a); return; }
+    const t = a.t;
+    this.travel(a, dt);
+    if (this.still.matches) a.t = t;
+  }
+  private reached(a: Actor): void {
+    const r = a.route!;
+    if (r.aside) { r.aside = false; this.aim(a, r.leg === 3 ? this.frontOf(r.to) : r.points[r.leg]); return; }
+    if (r.leg === 0) { r.leg = 1; this.aim(a, r.points[1]); return; }
+    a.goal = undefined;
+    if (r.leg === 1) { r.leg = 2; a.pose = 'sit'; a.t = 0; return; }
+    a.pass = { door: doorsOf(this.place, this.mansion.rooms, this.size).find((d) => d.to === r.to)!, p: 0, coming: false, wait: 0 };
+  }
+  private frontOf(gate: number): [number, number] {
+    const d = doorsOf(this.place, this.mansion.rooms, this.size).find((o) => o.to === gate)!;
+    return [(d.x + d.w / 2) / this.size.w, 0];
+  }
+  /** 進めなくなったら、近くの空いているほうへいったんよける */
+  private sidestep(a: Actor): void {
+    const r = a.route!;
+    const { w, deep, bounds } = this.plane();
+    const me = this.body(a)!;
+    const others = this.others(a);
+    let best: [number, number] = [a.x, a.y];
+    let far = -1;
+    for (let i = 0; i < 10; i++) {
+      const angle = this.rng.range(-Math.PI, Math.PI);
+      const go = Math.min(80, clearance(me, angle, others, bounds));
+      if (go > far) { far = go; best = [clamp(a.x + (Math.cos(angle) * go) / w), clamp(a.y + (Math.sin(angle) * go) / deep, r.leg === 3 ? 0 : 75 / deep, 1)]; }
+    }
+    r.aside = !r.aside;
+    this.aim(a, r.aside ? best : r.leg === 3 ? this.frontOf(r.to) : r.points[r.leg]);
   }
 
-  /** 廊下では横の進み方が決まっているので、近づく前に奥か手前へずれてすれ違う */
-  private yieldWay(list: Actor[], dt: number): void {
-    const { deep } = this.plane();
-    const push = new Map<Actor, number>();
-    list.forEach((a, i) => {
-      const lane = 0.12 + ((a.id * 0.618) % 1) * 0.75;
-      push.set(a, (push.get(a) ?? 0) + (lane - a.y) * deep * 0.25);
-      for (const o of list.slice(i + 1)) {
-        const [p, q] = [this.body(a)!, this.body(o)!];
-        const near = 1 - Math.abs(p.x - q.x) / ((p.rx + q.rx) * 3);
-        const lack = (p.ry + q.ry) * 1.1 - Math.abs(p.y - q.y);
-        if (near <= 0 || lack <= 0) continue;
-        const side = Math.sign(p.y - q.y) || 1;
-        const force = lack * (2 + near * 5) * side;
-        push.set(a, push.get(a)! + force);
-        push.set(o, (push.get(o) ?? 0) - force);
-      }
-    });
-    for (const [a, v] of push) {
-      const speed = Math.max(-70, Math.min(70, v));
-      a.y = Math.max(0.04, Math.min(1, a.y + (speed * dt) / deep));
-      a.yaw += (Math.atan2(speed, 60) * 0.7 - a.yaw) * Math.min(1, dt * 5);
-    }
-  }
-
+  private threshold(a: Actor): Threshold | undefined { return a.pass && through(wayOf(this.place, a.pass.door), a.pass.door, this.size, a.pass.p); }
   private spotOf(a: Actor): Spot {
+    const at = this.threshold(a);
+    if (at) return at;
     if (a.hop) {
       const { from, to, t } = a.hop;
       const u = leapAt(t);
@@ -481,10 +699,36 @@ export class Scene {
   }
   private perchSpot(p: Perch): Spot { return { x: p.x, y: p.y, k: 0.8 + Math.max(0, p.depth) * 0.28 }; }
   /** 重なりの順。飛んでいる間は家具の猫より手前、床の猫より奥 */
-  private depth(a: Actor): number { return a.hop ? -0.5 : a.perch === undefined ? a.y : this.perches[a.perch].depth; }
+  private depth(a: Actor): number { return a.pass ? -0.4 - a.pass.p * 0.1 : a.hop ? -0.5 : a.perch === undefined ? a.y : this.perches[a.perch].depth; }
   private ground(a: Actor): Spot {
     const { w, h, floor } = this.size;
     return { x: a.x * w, y: floor + 16 + a.y * (h - floor - 26), k: 0.8 + a.y * 0.28 };
+  }
+
+  /** 猫が通るときだけドアを開ける。背景に描いてあるドアを蝶番の側へ縮め、奥を見せる */
+  private swing(g: CanvasRenderingContext2D, actors: Actor[], dt: number): void {
+    const { w } = this.size;
+    for (const d of doorsOf(this.place, this.mansion.rooms, this.size)) {
+      if (wayOf(this.place, d) !== 'door') continue;
+      const mid = d.x + d.w / 2;
+      const busy = actors.some((a) => (a.pass ? a.pass.door.to === d.to : a.route ? a.route.leg === 3 && a.route.to === d.to : a.leaving && Math.hypot(a.x * w - mid, a.y * 200) < 110));
+      const was = this.open.get(d.to) ?? 0;
+      const k = this.still.matches ? +busy : clamp(was + (busy ? dt * 4 : -dt * 2.5), 0, 1);
+      this.open.set(d.to, k);
+      if (!k) continue;
+      const bg = this.bg!.canvas;
+      const u = bg.width / w;
+      const leaf = d.w * (1 - 0.82 * k * k * (3 - 2 * k));
+      const inside = g.createLinearGradient(0, d.y, 0, d.y + d.h);
+      inside.addColorStop(0, '#5b4344'); inside.addColorStop(0.75, '#8a6a58'); inside.addColorStop(1, '#b08a68');
+      g.fillStyle = inside;
+      g.fillRect(d.x, d.y, d.w, d.h);
+      g.drawImage(bg, d.x * u, d.y * u, d.w * u, d.h * u, d.x, d.y, leaf, d.h);
+      g.fillStyle = `rgba(50,30,34,${0.28 * k})`;
+      g.fillRect(d.x, d.y, leaf, d.h);
+      g.fillStyle = '#e8dcc6';
+      g.fillRect(d.x + leaf, d.y, 3 * k, d.h);
+    }
   }
 
   frame(dt: number): void {
@@ -515,6 +759,7 @@ export class Scene {
 
     const actors = this.place < 0 ? this.corridor(dt) : [...this.actors.values()].filter((a) => !a.hiddenBy);
     actors.sort((a, b) => this.depth(a) - this.depth(b));
+    this.swing(g, actors, dt);
     const limit = performance.now() + (this.clock - this.openedAt < 1 ? 40 : 8); // 毛皮は少しずつ用意し、部屋に入った直後だけ急ぐ
     for (const a of actors) {
       const partner = a.partner?.skin;
@@ -522,17 +767,21 @@ export class Scene {
       if (a.skin.pending() || partner?.pending()) continue;
       a.shown = Math.min(1, a.shown + dt * 4);
       const { x, y, k } = this.spotOf(a);
+      const at = this.threshold(a);
+      const alpha = a.pass ? at!.alpha : a.shown;
+      if (!alpha || (a.pass && a.pass.p >= 1)) continue;
       const age = ageClass(ageDays(world, a.cat));
       const size = age === 'kitten' ? 0.62 : 1;
       g.save();
-      g.globalAlpha = a.shown;
+      if (at?.below !== undefined) { g.beginPath(); g.rect(0, 0, this.size.w, at.below); g.clip(); } // 階段を降りると、床の下へ隠れていく
+      g.globalAlpha = alpha;
       g.translate(x, y);
       g.scale(k, k);
       const on = a.perch === undefined ? undefined : this.perches[a.perch];
       const [sx, sy] = [Math.min(on ? on.w / k + 4 : 99, (a.partner ? 78 : 54 - (a.goal ? Math.abs(Math.sin(a.yaw)) * 22 : 0)) * size), 9 * size];
       if (a.hop) g.globalAlpha *= 1 - Math.sin(leapAt(a.hop.t) * Math.PI);
       g.drawImage(shadow, -sx, -sy, sx * 2, sy * 2);
-      g.globalAlpha = a.shown;
+      g.globalAlpha = alpha;
       this.cat(g, a, x, y, k, (pw / s.w) * k, age, dt);
       if (a.id === this.selected || a.partner?.id === this.selected) {
         const dx = a.partner ? (a.id === this.selected ? -26 : 26) * size * (a.left ? -1 : 1) : 0;
@@ -547,7 +796,7 @@ export class Scene {
 
   private cat(g: CanvasRenderingContext2D, a: Actor, x: number, y: number, k: number, scale: number, age: AgeClass, dt: number): void {
     const draw = (to: CanvasRenderingContext2D) => drawCat(to, a.skin, {
-      pose: a.pose, t: a.t, yaw: a.goal || a.pose === 'bump' || this.place < 0 ? a.yaw : 0, age, left: a.left, partner: a.partner?.skin,
+      pose: a.pose, t: a.t, yaw: a.goal || a.pose === 'bump' || a.pass || this.place < 0 ? a.yaw : 0, age, left: a.left, partner: a.partner?.skin,
       moving: { motion: a.motion, partner: a.partner?.motion, x: x / k, dt: this.still.matches ? 1 : dt },
     });
     const { kind } = POSES[a.pose];
@@ -581,7 +830,7 @@ export class Scene {
   hit(px: number, py: number): { cat: number } | { place: number } | undefined {
     const u = this.size.w / this.canvas.clientWidth;
     const [x, y] = [px * u, py * u];
-    const list = [...this.actors.values()].filter((a) => !a.hiddenBy && a.shown > 0).sort((a, b) => this.depth(b) - this.depth(a));
+    const list = [...this.actors.values()].filter((a) => !a.hiddenBy && a.shown > 0 && !(a.pass && a.pass.p > 0.8)).sort((a, b) => this.depth(b) - this.depth(a));
     for (const a of list) {
       const p = this.spotOf(a);
       const small = ageClass(ageDays(this.world, a.cat)) === 'kitten' ? 0.72 : 1;

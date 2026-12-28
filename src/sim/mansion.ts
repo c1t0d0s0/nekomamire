@@ -11,8 +11,11 @@ export const NURSING_DAYS = 90;
 export const floorOf = (place: number): number => (place >= 0 ? Math.floor(place / PER_FLOOR) : -place - 1);
 export const corridorOf = (floor: number): number => -floor - 1;
 
+/** 一緒に動く家族が、1 匹ずつ間をあけて出入りする秒数 */
+export const GAP = 0.4;
+
 /** 廊下を歩いている間の記録。家族は同じ記録を共有する */
-export interface Trip { from: number; to: number; start: number; end: number }
+export interface Trip { from: number; to: number; start: number; end: number; /** 一緒に出発した数 */ size: number }
 
 /**
  * 猫の居場所。部屋は 0 以上、廊下は -(階 + 1)。
@@ -110,7 +113,7 @@ export class Mansion {
       const here = floorOf(this.place[id]);
       if (!next.has(t)) {
         const step = Math.sign(floorOf(t.to) - here); // 階段では 1 階ずつ移る
-        next.set(t, step ? { from: corridorOf(here), to: t.to, start: this.clock, end: this.clock + this.rng.range(6, 9) } : null);
+        next.set(t, step ? { from: corridorOf(here), to: t.to, start: this.clock, end: this.clock + this.rng.range(8, 11) + (t.size - 1) * GAP, size: t.size } : null);
       }
       const n = next.get(t);
       if (n) {
@@ -123,7 +126,7 @@ export class Mansion {
     }
     if (this.rooms < 2) return;
     const resident = this.place.length;
-    const expected = (resident * dt) / 100; // 1 匹あたり平均 100 秒に 1 回
+    const expected = (resident * dt) / 160; // 1 匹あたり平均 160 秒に 1 回。これより多いと廊下が混みすぎる
     let moves = Math.floor(expected) + (this.rng.chance(expected % 1) ? 1 : 0);
     for (moves = Math.min(moves, 40); moves > 0; moves--) this.leave(this.rng.int(resident), false);
     let excess = 0;
@@ -152,7 +155,7 @@ export class Mansion {
       if (to < 0 || to >= this.rooms) return false;
     }
     if (to === from || this.counts[to] + group.length > CROWDED) return false;
-    const trip: Trip = { from, to, start: this.clock, end: this.clock + this.rng.range(8, 13) };
+    const trip: Trip = { from, to, start: this.clock, end: this.clock + this.rng.range(10, 14) + (group.length - 1) * GAP, size: group.length };
     for (const g of group) {
       this.place[g] = corridorOf(floorOf(from));
       this.trips.set(g, trip);

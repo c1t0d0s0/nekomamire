@@ -27,11 +27,12 @@ export function doorsOf(place: number, rooms: number, s: Size): Door[] {
     doors.push({ x: s.w * (0.3 + i * 0.19) - 36, y, w: 72, h, to: f * PER_FLOOR + i });
   }
   const floors = Math.ceil(rooms / PER_FLOOR);
-  // 上り下りの両方がある階では、階段を上下に分ける
+  // 上り下りの両方がある階では、階段を横に並べる
   const [up, down] = [f + 1 < floors, f > 0];
-  const half = up && down ? h / 2 - 4 : h;
-  if (up) doors.push({ x: s.w * 0.1 - 40, y, w: 80, h: half, to: place - 1 });
-  if (down) doors.push({ x: s.w * 0.1 - 40, y: y + h - half, w: 80, h: half, to: place + 1 });
+  const both = up && down;
+  const [w, mid] = both ? [56, Math.max(s.w * 0.1, 72)] : [80, s.w * 0.1];
+  if (up) doors.push({ x: mid - (both ? 62 : 40), y, w, h, to: place - 1 });
+  if (down) doors.push({ x: mid - (both ? -6 : 40), y, w, h, to: place + 1 });
   return doors;
 }
 
@@ -456,6 +457,7 @@ function corridor(a: Art, s: Size, place: number, doors: Door[]): void {
   for (let i = 0; i < PER_FLOOR; i++) {
     const x = w * (0.205 + i * 0.19);
     const y = f * 0.36;
+    if (doors.some((d) => d.to < 0 && d.x + d.w > x - 22)) continue; // 階段の枠に重なる
     a.soft(x, y, 62, 74, 0.6, '#ffe9ae');
     a.path(`M${x} ${y + 24}v-14`, null, '#b18a4c', 3);
     a.path(`M${x - 11} ${y + 10}L${x - 7} ${y - 13}H${x + 7}L${x + 11} ${y + 10}Z`, a.ramp(x - 11, 0, x + 11, 0, '#f1d295', '#fff7dc', '#eecb88'), '#b18a4c', 1.1);
@@ -493,7 +495,8 @@ function stairs(a: Art, d: Door, to: number, up: boolean): void {
     a.path(`M${x} ${y + y0}L${x + w} ${y + y1}`, null, '#7d5338', 3.4);
   });
   a.path(`M${x} ${y}h${w}v${h}h${-w}Z`, null, '#a48f73', 1.2);
-  a.wood('#e9cd9f', x + 7, y + 5, w - 14, 19, 5, false);
+  const m = w < 70 ? 2 : 7;
+  a.wood('#e9cd9f', x + m, y + 5, w - m * 2, 19, 5, false);
   a.text(`${to}階へ${up ? '▲' : '▼'}`, x + w / 2, y + 19, 12, '#51382c');
 }
 
