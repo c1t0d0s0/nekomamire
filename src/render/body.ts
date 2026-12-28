@@ -82,13 +82,14 @@ export function drawBody(g: Ctx, skin: Skin, b: Bones, face: Face, age: AgeClass
   };
 
   // 奥の足は胴の後ろに置き、少し暗くして左右を見分けられるようにする
-  for (const l of b.legs) {
+  const legs = [...b.legs].sort((p, q) => q[8] - p[8]); // 遠い足から描く
+  for (const l of legs) {
     if (l[8] <= 0.5) continue;
     const p = limbPath(l);
     line(g, p, LINE * 2, outline);
     coat(p);
     sock(l);
-    g.fillStyle = 'rgba(60,40,60,.2)';
+    g.fillStyle = `rgba(60,40,60,${0.2 * Math.min(1, (l[8] - 0.5) / 0.45)})`;
     g.fill(p);
   }
   line(g, shape, LINE * 2, outline);
@@ -122,7 +123,19 @@ export function drawBody(g: Ctx, skin: Skin, b: Bones, face: Face, age: AgeClass
   };
   const alpha = g.globalAlpha;
   tail(false);
-  for (const l of b.legs) if (!l[7] && l[8] <= 0.5 && l[6] > 0.02) limb(l);
+  for (const l of legs) {
+    if (l[7] || l[8] > 0.5 || l[6] <= 0.02) continue;
+    // もっと手前の足に隠れるところには、線を引かない
+    g.save();
+    for (const o of legs) if (!o[7] && o[8] < l[8] - 0.05) {
+      const outside = new Path2D();
+      outside.rect(-200, -200, 400, 400);
+      outside.addPath(limbPath(o));
+      g.clip(outside, 'evenodd');
+    }
+    limb(l);
+    g.restore();
+  }
   b.legs.forEach((l, i) => { if (!l[7]) soles(l, i); });
   if (b.tail[9] > 0.5 && !near) tail(true);
   drawHead(g, skin, b, face, age, t, shape);

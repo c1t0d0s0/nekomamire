@@ -67,3 +67,19 @@ test('体の向きを変えても、足は床に着き、形は飛ばずにつ�
     }
   }
 });
+
+test('斜めに歩くとき、足は遠い順に重なり、奥行きは急に変わらない', () => {
+  for (const id of ['walk', 'run'] as const) for (const sign of [1, -1]) {
+    let last = POSES[id].at(0.3, 0).bones.legs.map((l) => l[8]);
+    for (let deg = 1; deg <= 90; deg++) {
+      const d = POSES[id].at(0.3, (sign * deg * Math.PI) / 180).bones.legs.map((l) => l[8]);
+      // 同じ組の左右では、いつも見ている側の足が手前
+      expect(d[0], `${id} ${sign * deg}`).toBeLessThan(d[1]);
+      expect(d[2], `${id} ${sign * deg}`).toBeLessThan(d[3]);
+      expect(Math.max(...d.map((v, i) => Math.abs(v - last[i])))).toBeLessThan(0.05);
+      last = d;
+    }
+    // 正面と真後ろでは、進む側の 2 本だけが胴より手前
+    expect(last.map((v) => v <= 0.5)).toEqual(sign > 0 ? [false, false, true, true] : [true, true, false, false]);
+  }
+});

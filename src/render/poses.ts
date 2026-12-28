@@ -62,8 +62,12 @@ function standing(t: number, o: Stand = {}): Still {
     const l = (near ? 1 : -1) * (i < 2 === q > 0 ? 10.5 : 8.5);
     const [x, top] = at(f, l * a, (i < 2 ? low : high) - 7);
     const [fx, fy] = at(f + feet[i][0], l * a, 5.6 + feet[i][1] * (1 + a * 0.3) + air);
-    const front = f * q + l * c > 0; // 見ている側にある足か
-    return [x, top, 6.6, fx, fy, 5.6, front ? 0.62 - a * 0.14 : 0, 0, front ? 0 : 1];
+    // 足の奥行き。近い側の 2 本のうち奥の足は、ほぼ正面を向くまで胴の後ろに置く
+    const lead = i < 2 === q < 0;
+    const rear = i < 2 ? 0.1 : 0; // 真横では、前足を後ろ足より手前に重ねる
+    const deep = near ? (lead ? rear * (1 - a) : rear + (1 - rear * 2) * min(a, 0.5) + 0.48 * ramp(0.5, 0.85, a)) : lead ? 1 - 0.5 * ramp(0.3, 0.79, a) - 0.2 * ramp(0.79, 1, a) : 1;
+    const front = deep <= 0.5;
+    return [x, top, 6.6, fx, fy, 5.6, front ? 0.62 - a * 0.14 : 0, 0, deep];
   });
   // しっぽは付け根から先へ遅れて揺れる
   const w = o.sway ?? 1;
