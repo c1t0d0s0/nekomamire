@@ -58,4 +58,23 @@ npm run build      # dist/ に静的ファイルを出力
 
 表示テストを初めて動かすときは、先に `npx playwright install chromium` を実行してください。
 
+### Google Tag Manager
+
+プロジェクト直下に `config.js` を置き、次のように ID を書くと、`npm run dev` と `npm run build` のページに Google Tag Manager のタグが入ります。`config.js` がないときや ID を読み取れないときは、タグは入りません。`config.js` は git の管理外です。
+
+```js
+const GTM_ID = 'GTM-XXXXXXX';
+```
+
+環境変数 `GTM_ID` に値があれば、`config.js` より優先します。
+
+### GitHub Pages への公開
+
+`main` に push すると、`.github/workflows/deploy.yml` がテストとビルドをして GitHub Pages に公開します。
+
+- リポジトリの Settings → Pages で、Source を「GitHub Actions」にしておきます。
+- Settings → Secrets and variables → Actions → Variables に `GTM_ID` を登録しておくと、Google Tag Manager のタグが入ります。登録がなければ入りません。
+
+### デザイン確認画面
+
 URL に `?debug` を付けると、すべての毛色、仕草、部屋(季節ごと)を確認できるデザイン確認画面が開きます。
