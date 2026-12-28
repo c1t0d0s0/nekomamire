@@ -199,6 +199,8 @@ test('書き出し、やり直し、読み込みができる', async ({ page }, 
   await page.getByRole('button', { name: 'メニュー' }).click();
   await page.getByRole('button', { name: '毛色図鑑' }).click();
   await expect(page.getByRole('dialog', { name: '毛色図鑑' })).toContainText('三毛とサビ');
+  await expect(page.getByRole('dialog', { name: '毛色図鑑' })).toContainText('ブチ');
+  await page.locator('article', { hasText: '白の入り方' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath('guide.png') });
   await page.getByRole('dialog').getByRole('button', { name: '閉じる' }).click();
   await page.getByRole('button', { name: 'メニュー' }).click();

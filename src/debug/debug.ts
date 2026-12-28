@@ -1,7 +1,7 @@
 import { encode, type AlleleSpec, type Karyotype } from '../genetics/genotype';
 import { categoryOf, coatName, genotypeText, phenotype, type Pigment } from '../genetics/phenotype';
 import { AGES, drawCat, POSE_IDS, POSES, type AgeClass, type PoseId } from '../render/poses';
-import type { EyeColor } from '../render/skin';
+import { MARKING_NAMES, type EyeColor, type Marking } from '../render/skin';
 import { skinFor } from '../render/skins';
 import { h, select } from '../ui/dom';
 
@@ -96,12 +96,16 @@ export function mountDebug(app: HTMLElement): void {
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
 
   let tab: 'coats' | 'poses' | 'build' = 'coats';
+  let marking: Marking | 'auto' = 'auto';
+  const wish = () => (marking === 'auto' ? undefined : marking);
+  const markingSelect = (on: () => void) => select<Marking | 'auto'>('白の入り方', [['auto', 'おまかせ'],
+    ...(['socks', 'mitted', 'low', 'patched', 'van', 'high'] as const).map((m): [Marking, string] => [m, `${['socks', 'mitted', 'low'].includes(m) ? '少なめ' : '多め'}: ${MARKING_NAMES[m]}`])], marking, (v) => { marking = v; on(); });
   const randomSeed = () => Math.floor(Math.random() * (1 << 24));
 
   function enlarge(genotype: number, seed: number): void {
     const look = phenotype(genotype);
     let [s, pose] = [seed, 'sit' as PoseId];
-    const canvas = view((g, t) => { shadow(g); if (POSES[pose].duo) g.scale(0.75, 0.75); drawCat(g, skinFor(look, s), { pose, t, partner: skinFor(look, s + 1) }); }, coatName(look));
+    const canvas = view((g, t) => { shadow(g); if (POSES[pose].duo) g.scale(0.75, 0.75); drawCat(g, skinFor(look, s, 'auto', wish()), { pose, t, partner: skinFor(look, s + 1) }); }, coatName(look));
     const reroll = h('button', { type: 'button', onclick: () => { s = randomSeed(); dirty = true; } }, '模様を引き直す');
     const use = h('button', { type: 'button', onclick: () => { shared = { genotype, seed: s }; dialog.close(); show('poses'); } }, 'この毛色で仕草を見る');
     const close = h('button', { type: 'button', onclick: () => dialog.close() }, '閉じる');
@@ -126,7 +130,7 @@ export function mountDebug(app: HTMLElement): void {
           const seed = seeds(i++);
           const name = coatName(look);
           return h('button', { type: 'button', className: 'card', onclick: () => enlarge(genotype, seed) },
-            view((g, t) => { shadow(g, 30); drawCat(g, skinFor(look, seed), { pose: 'walk', t: t + seed % 7 }); }, name, false), h('span', {}, name));
+            view((g, t) => { shadow(g, 30); drawCat(g, skinFor(look, seed, 'auto', wish()), { pose: 'walk', t: t + seed % 7 }); }, name, false), h('span', {}, name));
         });
         return [h('h2', {}, `${title}(${cards.length})`), h('div', { className: 'grid' }, ...cards)];
       }));
@@ -139,6 +143,11 @@ export function mountDebug(app: HTMLElement): void {
     const press = () => whites.forEach((b, n) => b.setAttribute('aria-pressed', String(n === white)));
     press();
     sheet.replaceChildren(h('div', { className: 'tools' }, h('div', { className: 'group' }, ...whites),
+      markingSelect(() => {
+        // 選んだ柄が出る白の量へ切り替える
+        if (marking !== 'auto') white = ['socks', 'mitted', 'low'].includes(marking) ? 1 : 2;
+        press(); build();
+      }),
       h('button', { type: 'button', onclick: () => { reroll = randomSeed(); build(); } }, '模様の個体差を引き直す')), grids);
     build();
   }
@@ -152,7 +161,7 @@ export function mountDebug(app: HTMLElement): void {
     const name = h('p', {}, `毛色: ${coatName(phenotype(shared.genotype))}`);
     const kinds = ['動き', '遊び', 'くつろぎ', '寝姿'] as const;
     sheet.replaceChildren(h('div', { className: 'tools' }, name,
-      select('年齢', ageOptions, age, (v) => { age = v; dirty = true; }),
+      select('年齢', ageOptions, age, (v) => { age = v; dirty = true; }), markingSelect(() => { dirty = true; }),
       select('向き', [['r', '右'], ['l', '左']], left ? 'l' : 'r', (v) => { left = v === 'l'; dirty = true; })),
     ...kinds.flatMap((kind) => {
       const ids = POSE_IDS.filter((id) => POSES[id].kind === kind);
@@ -160,7 +169,7 @@ export function mountDebug(app: HTMLElement): void {
         view((g, t) => {
           shadow(g);
           if (POSES[id].duo) g.scale(0.75, 0.75);
-          drawCat(g, skinFor(phenotype(shared.genotype), shared.seed), { pose: id, t, age, left, partner: skinFor(phenotype(partner), 5) });
+          drawCat(g, skinFor(phenotype(shared.genotype), shared.seed, 'auto', wish()), { pose: id, t, age, left, partner: skinFor(phenotype(partner), 5) });
         }, POSES[id].name), h('span', {}, POSES[id].name))))];
     }));
     sheet.classList.add('poses');
@@ -197,13 +206,14 @@ export function mountDebug(app: HTMLElement): void {
       view((g, t) => {
         shadow(g);
         if (POSES[pose].duo) g.scale(0.75, 0.75);
-        drawCat(g, skinFor(phenotype(genotype), seed, eye), { pose, t, age, left, partner: skinFor(phenotype(make({})), 5) });
+        drawCat(g, skinFor(phenotype(genotype), seed, eye, wish()), { pose, t, age, left, partner: skinFor(phenotype(make({})), 5) });
       }, '組み立てた猫'), title, detail);
     const form = h('div', { className: 'form' },
       select<Karyotype>('性別', [['XX', 'メス'], ['XY', 'オス'], ['XXY', 'オス(XXY)']], built.sex, (v) => { built.sex = v; orangeSelect(); update(); }),
       orange, locus('KIT(白)', 'K', ['w', 'ws', 'W']), locus('A(縞の有無)', 'A', ['a', 'A']), locus('B(黒の種類)', 'B', ['B', 'b', 'bl']),
       locus('D(希釈)', 'D', ['D', 'd']), locus('Ti(ティックド)', 'Ti', ['+', 'Ti']), locus('Mc(縞の形)', 'Mc', ['Mc', 'mc']),
       locus('C(ポイント)', 'C', ['C', 'cs']), locus('I(シルバー)', 'I', ['i', 'I']),
+      markingSelect(() => { dirty = true; }),
       select('仕草', POSE_IDS.map((id) => [id, POSES[id].name]), pose, (v) => { pose = v; dirty = true; }),
       select('年齢', ageOptions, age, (v) => { age = v; dirty = true; }),
       select<EyeColor | 'auto'>('目の色', [['auto', 'おまかせ'], ['gold', '金'], ['green', '緑'], ['copper', '銅'], ['hazel', 'ヘーゼル'], ['blue', '青']], eye, (v) => { eye = v; dirty = true; }),

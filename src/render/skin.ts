@@ -11,7 +11,7 @@ export const REACH: Record<Layout, [number, number]> = {
   head: [1.25, 1.25], side: [1.9, 2.1], curl: [1.5, 1.5], front: [1.9, 1.5], belly: [1.9, 2.1],
 };
 
-const WHITE = '#fffefb';
+export const WHITE = '#fffefb';
 const SOLID: Record<Pigment, string> = {
   black: '#45403f', blue: '#8f9aa8', chocolate: '#70482f', lilac: '#b39f9b', cinnamon: '#ab6a40', fawn: '#d0b39c',
 };
@@ -71,25 +71,58 @@ function canvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
 export const EYES = { gold: '#eab53c', green: '#93b95a', copper: '#cf7f34', hazel: '#b9ad4d', blue: '#66a9d8' } as const;
 export type EyeColor = keyof typeof EYES;
 
+/** 白の入り方。遺伝子型では決まらない個体差で、猫ごとに変わらない */
+export type Marking = 'none' | 'socks' | 'mitted' | 'low' | 'patched' | 'van' | 'high';
+export const MARKING_NAMES: Record<Marking, string> = {
+  none: 'なし', socks: '靴下', mitted: '靴下と胸元の白', low: '足とお腹が白い', patched: 'ブチ', van: '頭としっぽだけに色', high: '背中に色が残る',
+};
+/** 白斑の少なさ・多さごとの柄と、出る割合(おおまかな値) */
+const MARKINGS: Record<0 | 1 | 2, [Marking, number][]> = {
+  0: [['none', 1]],
+  1: [['socks', 0.3], ['mitted', 0.25], ['low', 0.45]],
+  2: [['patched', 0.45], ['van', 0.15], ['high', 0.4]],
+};
+export function markingOf(look: Look, seed: number, wish?: Marking): Marking {
+  if (look.dominantWhite) return 'none';
+  const list = MARKINGS[look.white];
+  if (list.some(([m]) => m === wish)) return wish!;
+  let n = new Rng(seed ^ 0x51ab7e).next();
+  return list.find(([, p]) => (n -= p) < 0)?.[0] ?? list[list.length - 1][0];
+}
+/** ブチの斑点。中心と大きさ */
+type Spot = [x: number, y: number, r: number];
+/** 縦横の見た目の比。斑点を丸く保つ */
+const ASPECT: Record<Layout, number> = { head: 1.25, side: 2.05, curl: 1.6, front: 0.92, belly: 2.05 };
+
 /** 1 匹ぶんの毛皮。模様は種から決まるので、いつ描いても同じになる */
 export class Skin {
   readonly eyes: [string, string];
   readonly tail: string[] = [];
   readonly ears: [string, string];
   readonly nose: string;
-  /** 閉じた目や口を明るい線で描くほど顔が暗いか */
-  readonly darkFace: boolean;
+  /** 目やヒゲを明るい線で描くほど暗いか。左右で色の違う顔もあるので別々に持つ */
+  readonly darkEyes: [boolean, boolean];
+  readonly darkCheeks: [boolean, boolean];
   readonly darkMuzzle: boolean;
   readonly outline: string;
   /** 模様の範囲の外を塗る色 */
   readonly base: string;
+  readonly marking: Marking;
+  /** 足先の白い部分が足の長さに占める割合。胴の模様に任せる柄では 0 */
+  readonly sock: number;
+  private spots: Partial<Record<Layout, Spot[]>> = {};
   private cache = new Map<Layout, HTMLCanvasElement>();
   private patch: (x: number, y: number) => number;
   private wobble: (x: number, y: number) => number;
   private amount: number;
   private tilt: number;
 
-  constructor(readonly look: Look, readonly seed: number, eye: EyeColor | 'auto' = 'auto') {
+  constructor(readonly look: Look, readonly seed: number, eye: EyeColor | 'auto' = 'auto', wish?: Marking) {
+    this.marking = markingOf(look, seed, wish);
+    // 目の色など、ほかの個体差を変えないよう別の乱数を使う
+    const m = new Rng(seed ^ 0x2c1b3c6d);
+    this.sock = this.marking === 'socks' || this.marking === 'mitted' ? m.range(0.42, 0.62) : this.marking === 'patched' || this.marking === 'van' ? 0.75 : 0;
+    if (this.marking === 'patched' || this.marking === 'van') this.spots = scatter(m, this.marking === 'van');
     const r = new Rng(seed ^ 0x9e3779b9);
     this.patch = noise(r.int(1 << 30));
     this.wobble = noise(r.int(1 << 30));
@@ -118,13 +151,15 @@ export class Skin {
       const stripe = i >= 10 || (ringed && i % 3 === 1);
       this.tail.push(look.dominantWhite || (whiteTip && i > 8) ? WHITE : this.flat(orange, stripe));
     }
-    const face = sample('head', 0.3, -0.05);
+    const dark = (x: number, y: number) => luminance(sample('head', x, y)) < 0.4;
     const muzzle = sample('head', 0, 0.42);
-    this.darkFace = luminance(look.point ? this.flat(this.isOrange('head', 0, 0), false) : face) < 0.4;
+    const mask = look.point && luminance(this.flat(this.isOrange('head', 0, 0), false)) < 0.4;
+    this.darkEyes = look.point ? [mask, mask] : [dark(-0.42, 0.05), dark(0.42, 0.05)];
+    this.darkCheeks = look.point ? [false, false] : [dark(-0.82, 0.45), dark(0.82, 0.45)];
     this.darkMuzzle = luminance(muzzle) < 0.4;
     this.nose = luminance(muzzle) > 0.62 || look.orange === 'full' ? '#ea9a94' : this.darkMuzzle ? '#8d7472' : '#b9716a';
     const deep = !look.dominantWhite && !look.point && look.orange === 'none' && !look.agouti && look.pigment === 'black';
-    this.base = look.white || look.dominantWhite ? WHITE : look.point ? POINT_BODY : this.flat(look.orange === 'full', false);
+    this.base = look.dominantWhite || (look.white && this.marking !== 'socks' && this.marking !== 'mitted') ? WHITE : look.point ? POINT_BODY : this.flat(look.orange === 'full', false);
     this.outline = deep ? '#2b2726' : '#62504a';
   }
 
@@ -163,6 +198,17 @@ export class Skin {
     const a = this.amount;
     if (a === 0) return 0;
     const n = (this.wobble(x * 2.2 + layout.length * 5, y * 2.2) - 0.5) * 0.36;
+    if (this.spots.head) {
+      let near = 9;
+      for (const [sx, sy, r] of this.spots[layout] ?? []) near = Math.min(near, Math.hypot((x - sx) * ASPECT[layout], y - sy) / r);
+      return smooth(0.97, 1.03, near + n * 0.9);
+    }
+    if (this.sock) {
+      if (this.marking === 'socks') return 0; // 足先は体を描くときに塗る
+      // 胸元とあごの白
+      const bib = { head: [0, 1, 0.5], side: [0.95, 0.75, 0.75], front: [0, -0.3, 0.42], belly: [0.85, 0, 0.6], curl: [1, 0.8, 0.5] }[layout];
+      return 1 - smooth(0.96, 1.04, Math.hypot((x - bib[0]) * ASPECT[layout], (y - bib[1]) * (layout === 'front' ? 0.75 : 1)) / bib[2] + n * 0.5);
+    }
     let v: number;
     switch (layout) {
       case 'head': {
@@ -173,7 +219,7 @@ export class Skin {
       case 'side': v = y - lerp(1.0, -1.05, a) + smooth(0.5, 1, x) * 0.55 + smooth(1.15, 1.5, Math.abs(x)) * smooth(-0.3, 0.3, y) + n; break;
       case 'curl': v = y - lerp(1.05, -0.95, a) + n; break;
       case 'front': v = 0.34 + a * 0.75 - Math.abs(x) * lerp(1.1, 0.55, a) + smooth(0.6, 1, y) * 0.4 + n * 0.6; break;
-      case 'belly': v = a * 1.3 + 0.25 - Math.min(1, Math.abs(y)) * 0.85 + smooth(1.1, 1.7, -y) * 0.9 + n; break;
+      case 'belly': v = a * 1.3 + 0.25 - Math.min(1, Math.abs(y)) * (y < 0 ? 0.25 : 0.85) + smooth(1.1, 1.7, -y) * 0.9 + n; break;
     }
     return smooth(-0.02, 0.02, v);
   }
@@ -267,6 +313,25 @@ export class Skin {
     if (layout === 'belly') oval(0, 0, 0.85, 0.68);
     if (layout === 'curl') oval(0.1, 1.05, 0.8, 0.3);
   }
+}
+
+/** 白地に散らす斑点を決める。頭は耳のまわり、体は背中側に大きなものを置く */
+function scatter(r: Rng, headOnly: boolean): Record<Layout, Spot[]> {
+  const j = (v: number, d = 0.12) => v + r.range(-d, d);
+  const both = headOnly || r.chance(0.65);
+  const only = r.chance(0.5) ? 1 : -1;
+  const ear = (s: number): Spot => [j(0.68 * s, 0.05), j(-0.75, 0.1), r.range(0.62, headOnly ? 0.75 : 0.95)];
+  const head = both ? [ear(-1), ear(1)] : [ear(only)];
+  if (headOnly) return { head, side: [], curl: [], front: [], belly: [] };
+  const big = () => r.range(0.62, 0.9);
+  const small = () => r.range(0.24, 0.4);
+  return {
+    head,
+    side: [[j(-0.78), j(-0.45), big()], [j(0.12), j(-0.6), big()], [j(-0.35), j(0.45), small()], [j(0.55), j(0.3), small()]],
+    curl: [[j(-0.75), j(-0.25), big()], [j(0), j(-0.8), big()], [j(-0.4), j(0.5), small()]],
+    front: [[j(-0.95), j(0.15), r.range(0.5, 0.7)], [j(0.95), j(-0.2), r.range(0.4, 0.6)], [j(0.85), j(0.7), small()]],
+    belly: [[j(-0.65), j(0.95), big()], [j(0.35), j(1), big()], [j(-0.1), j(0.1), small()]],
+  };
 }
 
 /** 先の細いしま模様 */

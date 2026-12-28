@@ -1,5 +1,5 @@
 import { drawBody, line, type AgeClass, type Ctx, type Face } from './body';
-import { mix, place, type Bones } from './bones';
+import { HEAD_H, mix, place, type Bones } from './bones';
 import type { Layout, Skin } from './skin';
 
 export type { AgeClass };
@@ -8,9 +8,9 @@ const TAU = PI * 2;
 
 export interface Age { name: string; scale: number; head: number }
 export const AGES: Record<AgeClass, Age> = {
-  kitten: { name: '子猫', scale: 0.62, head: 1.2 },
-  adult: { name: '成猫', scale: 1, head: 1 },
-  senior: { name: '高齢猫', scale: 0.98, head: 1 },
+  kitten: { name: '子猫', scale: 0.62, head: 1.04 },
+  adult: { name: '成猫', scale: 1, head: 0.86 },
+  senior: { name: '高齢猫', scale: 0.98, head: 0.86 },
 };
 
 const frac = (v: number) => v - Math.floor(v);
@@ -188,7 +188,7 @@ const poses = {
     name: '毛づくろい', kind: 'くつろぎ',
     at(t) {
       const k = sin(t * 5.5);
-      return sitting(t, { head: [3, 3 + k * 1.6, 0.13 + k * 0.05], right: [9 + k * 0.6, -38 - k * 2.2], face: { eyes: 'closed', mouth: 'tongue' }, tail: 0.6 });
+      return sitting(t, { head: [3, 3 + k * 1.6, 0.13 + k * 0.05], right: [8 + k * 0.6, -34.5 - k * 2], face: { eyes: 'closed', mouth: 'tongue' }, tail: 0.6 });
     },
   },
   stretch: {
@@ -332,10 +332,7 @@ const poses = {
         face: { eyes: 'closed', mouth: 'open' },
       };
     },
-    front(g, t, flip) {
-      line(g, new Path2D('M-7 -14 l3 3 m0 -3 l-3 3'), 1.3, '#d98f86');
-      zzz(48, -64)(g, t, flip);
-    },
+    front: zzz(48, -64),
   },
   side: {
     name: '横向き寝', kind: '寝姿',
@@ -375,7 +372,7 @@ const poses = {
 
 function nestle(t: number, s: number): Still {
   const b = sin(t * 1.7);
-  const one = sitting(t * 0.85, { head: [6, 4 - b * 0.3, 0.13 + b * 0.015], face: { eyes: 'happy' }, tail: 0.7 });
+  const one = sitting(t * 0.85, { head: [9, 4 - b * 0.3, 0.13 + b * 0.015], face: { eyes: 'happy' }, tail: 0.7 });
   return { ...one, bones: place(one.bones, 24 * s, s > 0) };
 }
 
@@ -385,8 +382,12 @@ export const POSE_IDS = Object.keys(poses) as PoseId[];
 
 function aged(s: Still, age: AgeClass): Still {
   const head = s.bones.head.slice();
+  const { chest } = s.bones;
+  // 頭の大きさを変えた分だけ胴へ寄せ(大きければ離し)、首の長さを保つ
+  const near = (HEAD_H * (1 - AGES[age].head) * 0.85) / Math.hypot(chest[0] - head[0], chest[1] - head[1]);
+  head[0] += (chest[0] - head[0]) * near;
+  head[1] += (chest[1] - head[1]) * near;
   head[3] *= AGES[age].head;
-  if (age === 'kitten') head[1] -= 2;
   return { ...s, bones: { ...s.bones, head } };
 }
 const turned = (s: Still, left: boolean): Still => (left

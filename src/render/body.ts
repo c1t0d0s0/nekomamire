@@ -1,5 +1,5 @@
 import { HEAD_H, HEAD_W, silhouette, tailPoint, type Bones } from './bones';
-import { REACH, type Skin } from './skin';
+import { REACH, WHITE, type Skin } from './skin';
 
 export type Ctx = CanvasRenderingContext2D;
 const { sin, PI, abs } = Math;
@@ -51,8 +51,14 @@ export function drawBody(g: Ctx, skin: Skin, b: Bones, face: Face, age: AgeClass
     }
     g.restore();
   };
+  // 靴下。足の骨組みに沿って塗るので、どの仕草でも足先だけが白い
+  const sock = (l: number[]) => {
+    if (!skin.sock || Math.hypot(l[3] - l[0], l[4] - l[1]) < 4) return;
+    g.fillStyle = WHITE;
+    g.fill(limbPath(l, 1 - skin.sock));
+  };
   const limb = (l: number[]) => {
-    if (l[7]) coat(limbPath(l)); // 体の前に出した足だけ、顔や小物の上から塗り直す
+    if (l[7]) { coat(limbPath(l)); sock(l); } // 体の前に出した足だけ、顔や小物の上から塗り直す
     line(g, limbPath(l, 1 - l[6]), LINE, outline);
   };
 
@@ -62,11 +68,16 @@ export function drawBody(g: Ctx, skin: Skin, b: Bones, face: Face, age: AgeClass
     const p = limbPath(l);
     line(g, p, LINE * 2, outline);
     coat(p);
+    sock(l);
     g.fillStyle = 'rgba(60,40,60,.2)';
     g.fill(p);
   }
   line(g, shape, LINE * 2, outline);
   coat(shape);
+  g.save();
+  g.clip(shape);
+  for (const l of b.legs) if (!l[7] && l[8] <= 0.5) sock(l);
+  g.restore();
   const tail = (over: boolean) => {
     const n = 24;
     const start = over ? 2 : 3;
@@ -131,19 +142,21 @@ function drawHead(g: Ctx, skin: Skin, b: Bones, o: Face, age: AgeClass, t: numbe
   skull.ellipse(0, 0, HEAD_W - 0.4, HEAD_H, 0, 0, TAU);
   g.clip(skull); fur();
   g.restore();
-  if (!o.down) drawFace(g, skin, o, age, t);
+  if (!o.down) drawFace(g, skin, o, age, t, b.head);
   g.restore();
 }
 
-function drawFace(g: Ctx, skin: Skin, o: Face, age: AgeClass, t: number): void {
-  const ink = skin.darkFace ? '#f3e6d6' : '#4a3a36';
-  const mouthInk = skin.darkMuzzle ? '#f3e6d6' : '#4a3a36';
+function drawFace(g: Ctx, skin: Skin, o: Face, age: AgeClass, t: number, head: number[]): void {
+  const inkOf = (dark: boolean) => (dark ? '#f3e6d6' : '#4a3a36');
+  const mouthInk = inkOf(skin.darkMuzzle);
   const [lx, ly] = o.look ?? [0, 0];
   let eyes: Eyes = o.eyes ?? 'open';
   if (sin(t * 0.9 + skin.seed) > 0.985 && eyes !== 'happy') eyes = 'closed';
   if (age === 'senior' && eyes === 'open') eyes = 'half';
   for (const side of [-1, 1]) {
     const [cx, cy] = [12.5 * side + lx, 2 + ly];
+    const dark = skin.darkEyes[side < 0 ? 0 : 1];
+    const ink = inkOf(dark);
     if (eyes === 'closed' || eyes === 'happy') {
       const d = eyes === 'happy' ? -4 : 4;
       line(g, new Path2D(`M${cx - 4.6} ${cy + (d < 0 ? 2 : 0)} q4.6 ${d * 1.4} 9.2 0`), 1.9, ink);
@@ -164,12 +177,35 @@ function drawFace(g: Ctx, skin: Skin, o: Face, age: AgeClass, t: number): void {
     g.beginPath();
     g.arc(cx + 1.5, cy - (eyes === 'half' ? -0.4 : 2), 1.4, 0, TAU);
     g.fill();
-    line(g, eye, 1.3, skin.darkFace ? '#1f1918' : '#4a3a36');
+    line(g, eye, 1.3, dark ? '#1f1918' : '#4a3a36');
     g.restore();
     if (eyes === 'half') line(g, new Path2D(`M${cx - 5.2} ${cy - 1.3} h10.4`), 1.8, ink);
   }
   g.fillStyle = 'rgba(240,120,110,.24)';
   for (const side of [-1, 1]) { g.beginPath(); g.ellipse(20 * side + lx, 10.5 + ly, 4.2, 2.6, 0, 0, TAU); g.fill(); }
+
+  // ヒゲ。左右に 3 本ずつ、頬から顔の外まで伸ばす
+  const sway = sin(t * 1.7 + skin.seed) * 0.5;
+  for (const side of [-1, 1]) {
+    const whiskers = new Path2D();
+    for (const [y, tip] of [[7.5, 3.5], [10.8, 10.8], [14, 18]]) {
+      const [x0, y0, x1, y1] = [20.5 * side + lx * 0.6, y + ly * 0.6, 39.5 * side, tip + sway];
+      // 頭を横にして寝ているときは、床(y = 0)に当たるところで止める
+      const height = (px: number, py: number) => head[1] + (px * sin(head[2]) + py * Math.cos(head[2])) * head[3];
+      const [from, to] = [height(x0, y0), height(x1, y1)];
+      const k = to > 0 ? Math.max(0, from / (from - to)) : 1;
+      const at = (a: number, b: number) => a + (b - a) * k;
+      whiskers.moveTo(x0, y0);
+      whiskers.quadraticCurveTo(at(x0, 30 * side), at(y0, (y + tip) / 2 - 1.4), at(x0, x1), at(y0, y1));
+    }
+    line(g, whiskers, 1.1, skin.outline);
+    if (skin.darkCheeks[side < 0 ? 0 : 1]) {
+      // 暗い顔の上では明るい線にする
+      const skull = new Path2D();
+      skull.ellipse(0, 0, HEAD_W, HEAD_H, 0, 0, TAU);
+      g.save(); g.clip(skull); line(g, whiskers, 1.1, inkOf(true)); g.restore();
+    }
+  }
 
   const [mx, my] = [lx * 1.25, 8 + ly * 1.2];
   if (o.mouth === 'open' || o.mouth === 'tongue') {

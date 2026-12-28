@@ -79,3 +79,23 @@ test('遺伝子型から毛色名が変わる', async ({ page }, info) => {
   }
   await page.screenshot({ path: info.outputPath('build.png') });
 });
+
+test('靴下やブチの柄を選んで確認できる', async ({ page }, info) => {
+  const pick = page.getByLabel('白の入り方');
+  await pick.selectOption({ label: '多め: ブチ' });
+  await expect(page.getByRole('button', { name: '白多め', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => blanks(page)).toBe(0);
+  await page.screenshot({ path: info.outputPath('patched.png') });
+  await pick.selectOption({ label: '少なめ: 靴下' });
+  await expect(page.getByRole('button', { name: '白少なめ', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => blanks(page)).toBe(0);
+  await page.screenshot({ path: info.outputPath('socks.png') });
+  // 組み立てでは、柄を変えると絵が変わる
+  await page.getByRole('button', { name: '一時停止' }).click();
+  await page.getByRole('button', { name: '組み立て' }).click();
+  const shot = () => page.locator('.stage canvas').evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+  await expect.poll(() => blanks(page)).toBe(0);
+  const socks = await shot();
+  await pick.selectOption({ label: '少なめ: 足とお腹が白い' });
+  await expect.poll(shot).not.toBe(socks);
+});
