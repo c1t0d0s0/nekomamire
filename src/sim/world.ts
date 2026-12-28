@@ -28,6 +28,8 @@ export interface World { day: number; rng: Rng; cats: Cat[] }
 
 export const ageDays = (w: World, c: Cat): number => w.day - c.birth;
 export const inBreedingAge = (w: World, c: Cat): boolean => ageDays(w, c) >= ADULT_DAYS && ageDays(w, c) < RETIRE_DAYS;
+/** 寄り添ってよい相手か。パートナーが決まった猫は、その相手とだけ寄り添う */
+export const faithful = (a: Cat, b: Cat): boolean => (a.mate === NONE && b.mate === NONE) || a.mate === b.id;
 const available = (w: World, c: Cat): boolean => !c.neutered && canBreed(c.genotype) && inBreedingAge(w, c);
 
 function addCat(w: World, genotype: number, birth: number, mother = NONE, father = NONE): Cat {
@@ -85,8 +87,7 @@ function giveBirth(w: World, mother: Cat, on?: Listener): void {
   on?.onBirth?.(mother, kittens);
 }
 
-function pair(w: World, a: Cat, b: Cat): void {
-  for (const c of [a, b]) if (c.mate !== NONE) w.cats[c.mate].mate = NONE;
+function pair(a: Cat, b: Cat): void {
   a.mate = b.id;
   b.mate = a.id;
 }
@@ -103,7 +104,8 @@ export function advance(w: World, days: number, on?: Listener): void {
     w.day++;
     const born = w.cats.length;
     let finished = 0;
-    const free = (c: Cat) => available(w, c) && (c.mate === NONE || !available(w, w.cats[c.mate]));
+    // 一度決まったパートナーとは、相手が先に引退しても別れない
+    const free = (c: Cat) => available(w, c) && c.mate === NONE;
     let males: Cat[] | undefined;
     for (const c of active) {
       if (c.due !== NONE) {
@@ -115,12 +117,12 @@ export function advance(w: World, days: number, on?: Listener): void {
             for (let k = 0; k < 20 && males.length; k++) {
               const m = w.rng.pick(males);
               if (!free(m) || kinship(w.cats, c.id, m.id) < 4) continue;
-              pair(w, c, m);
+              pair(c, m);
               on?.onPair?.(c, m);
               break;
             }
           }
-        } else if (w.rng.chance(CONCEIVE_PER_DAY)) {
+        } else if (c.mate !== NONE && available(w, w.cats[c.mate]) && w.rng.chance(CONCEIVE_PER_DAY)) {
           c.due = w.day + 63 + w.rng.int(5);
           w.cats[c.mate].neutered = true;
         }

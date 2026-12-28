@@ -41,6 +41,7 @@ The game appears in Japanese if your browser is set to Japanese, and in English 
 
 - Every cat lives through the whole 20 years. There is no limit on the number of cats, and a room is added for every 20.
 - Cats can breed from age 1 until the day before they turn 12, and each female and male breeds only once in its life. After that, the cat is spayed or neutered.
+- Couples stay together for life. A cat never looks for a new partner, even if its own retires first, and it snuggles only with its partner.
 - Partners must be at least four degrees of kinship apart. First cousins are exactly four degrees apart, so they are allowed.
 - A litter has 1 to 6 kittens, 3.5 on average.
 - Males and females are equally likely. Nine genes decide the coat:

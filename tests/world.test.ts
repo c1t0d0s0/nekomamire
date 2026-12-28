@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { isMale, randomGenotype } from '../src/genetics/genotype';
 import { Rng } from '../src/rng';
 import { count, cross } from '../src/sim/stats';
-import { advance, createWorld, END_DAY, kinship, NONE, RETIRE_DAYS, YEAR, type World } from '../src/sim/world';
+import { advance, createWorld, END_DAY, faithful, kinship, NONE, RETIRE_DAYS, YEAR, type World } from '../src/sim/world';
 import { alleles } from '../src/genetics/genotype';
 import { deserialize, serialize } from '../src/storage/codec';
 
@@ -44,6 +44,29 @@ test('20年間、繁殖の決まりを守る', () => {
     expect(w.day).toBe(END_DAY);
   }
   expect(kittens).toBeGreaterThan(100);
+});
+
+test('パートナーが決まった猫は、生涯その相手だけと暮らす', () => {
+  let retired = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const w = start(5, seed);
+    const partner = new Map<number, number>();
+    advance(w, END_DAY, {
+      onPair: (a, b) => {
+        expect([partner.has(a.id), partner.has(b.id)]).toEqual([false, false]);
+        partner.set(a.id, b.id).set(b.id, a.id);
+      },
+      onBirth: (m, k) => { for (const c of k) expect(c.father).toBe(partner.get(m.id)); },
+    });
+    for (const c of w.cats) expect(c.mate).toBe(partner.get(c.id) ?? NONE);
+    // 子のないまま片方が先に引退したカップルも、別れずに残る
+    retired += w.cats.filter((c) => c.mate !== NONE && !c.neutered && c.birth !== w.cats[c.mate].birth).length;
+    const [a, b] = w.cats.filter((c) => c.mate !== NONE);
+    const single = w.cats.filter((c) => c.mate === NONE);
+    expect([faithful(a, w.cats[a.mate]), faithful(a, single[0]), faithful(single[0], a), faithful(a, b.id === a.mate ? single[0] : b), faithful(single[0], single[1])])
+      .toEqual([true, false, false, false, true]);
+  }
+  expect(retired).toBeGreaterThan(0);
 });
 
 test('親等を数えられる', () => {

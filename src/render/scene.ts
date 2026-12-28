@@ -1,7 +1,7 @@
 import { Rng } from '../rng';
 import { monthOf } from '../sim/clock';
 import { GAP, type Mansion, type Trip } from '../sim/mansion';
-import { ageDays, RETIRE_DAYS, type Cat, type World } from '../sim/world';
+import { ageDays, faithful, RETIRE_DAYS, type Cat, type World } from '../sim/world';
 import { along, gateTo, PASS_TIME, through, wayOf, type Threshold } from './passage';
 import { doorsOf, drawPlace, seasonOf, sizeFor, type Door, type Size } from './room';
 import type { Perch } from './art';
@@ -440,7 +440,7 @@ export class Scene {
       return;
     }
     if (a.climb) { this.next(a); return; }
-    if (plan && this.idle(plan.with) && this.crowding(a, plan.pose, this.ground({ ...a, x: (a.x + plan.with.x) / 2, y: plan.with.y }), plan.with) <= TOUCH) {
+    if (plan && this.idle(plan.with) && (plan.pose !== 'cuddle' || faithful(a.cat, plan.with.cat)) && this.crowding(a, plan.pose, this.ground({ ...a, x: (a.x + plan.with.x) / 2, y: plan.with.y }), plan.with) <= TOUCH) {
       a.pose = plan.pose; a.t = 0; a.partner = plan.with; plan.with.hiddenBy = a;
       a.x = (a.x + plan.with.x) / 2; a.y = plan.with.y;
       a.until = this.clock + this.rng.range(8, 18);
@@ -487,9 +487,9 @@ export class Scene {
     if (!POSES[pose].duo) return;
     const single = list.filter(([p]) => !POSES[p].duo);
     a.pose = (single.find(([p]) => p === 'sit') ?? this.rng.pick(single))[0];
-    const mates = [...this.actors.values()].filter((o) => o !== a && this.idle(o) && ageClass(ageDays(this.world, o.cat)) === age && this.crowding(a, pose, this.ground(o), o) <= TOUCH);
+    const mates = [...this.actors.values()].filter((o) => o !== a && this.idle(o) && (pose !== 'cuddle' || faithful(a.cat, o.cat)) && ageClass(ageDays(this.world, o.cat)) === age && this.crowding(a, pose, this.ground(o), o) <= TOUCH);
     if (!mates.length) return;
-    const mate = (pose === 'cuddle' && mates.find((o) => o.id === a.cat.mate)) || this.rng.pick(mates);
+    const mate = this.rng.pick(mates);
     a.then = { pose, with: mate };
     mate.until = Math.max(mate.until, this.clock + 12);
     this.go(a, clamp(mate.x + ((a.x < mate.x ? -62 : 62) * this.ground(mate).k * AGES[age].scale) / this.size.w), mate.y, false);
