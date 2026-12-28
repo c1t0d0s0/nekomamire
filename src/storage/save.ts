@@ -24,13 +24,23 @@ export function unpack(text: string): Session {
   };
 }
 
+/** 記録の時刻(ミリ秒)をずらす。端末の時刻とサーバーの時刻を行き来するときに使う */
+export function shift(text: string, ms: number): string {
+  const d = JSON.parse(text);
+  return JSON.stringify({ ...d, at: d.at + ms });
+}
+
+/** ブラウザに保存できないときも、この端末の最新の記録を渡せるように控えておく */
+let latest: string | null = null;
 /** 保存できたら true */
 export function store(s: Session): boolean {
-  try { localStorage.setItem(SAVE_KEY, pack(s)); return true; } catch { return false; }
+  latest = pack(s);
+  try { localStorage.setItem(SAVE_KEY, latest); return true; } catch { return false; }
 }
 export function stored(): string | null {
-  try { return localStorage.getItem(SAVE_KEY); } catch { return null; }
+  try { return localStorage.getItem(SAVE_KEY) ?? latest; } catch { return latest; }
 }
 export function erase(): void {
+  latest = null;
   try { localStorage.removeItem(SAVE_KEY); } catch { /* 保存領域が使えない環境では消すものもない */ }
 }

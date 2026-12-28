@@ -10,7 +10,7 @@ interface Founder { genotype: number; seed: number; male: boolean }
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 /** 最初の猫を決める画面 */
-export function mountSetup(app: HTMLElement, o: { onStart(cats: { genotype: number; seed: number }[]): void; onImport(file: File): void; problem?: Node }): void {
+export function mountSetup(app: HTMLElement, o: { onStart(cats: { genotype: number; seed: number }[]): void; onImport(file: File): void; problem?: Node; account?: Node }): void {
   const rng = new Rng(newSeed());
   let male = false;
   let cats: Founder[] = [];
@@ -54,6 +54,7 @@ export function mountSetup(app: HTMLElement, o: { onStart(cats: { genotype: numb
   app.replaceChildren(h('main', { className: 'setup' },
     h('header', {}, h('h1', {}, '猫まみれ'), h('p', {}, '猫マンションに最初の猫を迎えて、20年後まで見届けましょう。子猫の毛色と性別は、遺伝の決まりどおりに決まります。')),
     ...(o.problem ? [o.problem] : []),
+    ...(o.account ? [o.account] : []),
     h('section', { className: 'choose' }, h('h2', {}, '最初の猫を選ぶ'), h('div', { className: 'group' }, ...sexes), palette,
       ...['三毛とサビのオスは子を残せないため、最初の猫には選べません。'].map((t) => h('p', { className: 'note' }, t))),
     h('section', { className: 'chosen' }, h('h2', {}, '迎える猫'), summary, roster, h('p', { className: 'note' }, '押すとはずせます。'),

@@ -17,6 +17,7 @@
 - 家系図は、選んだ猫を中心に、先祖を上、子孫を下に並べたツリーです。猫を押すとその猫が中心になり、枝は「子○匹」で開け閉めできます。
 - 続きはブラウザの localStorage に自動で保存されます。閉じている間も、選んだ速さで時間が進みます(一時停止中は進みません)。
 - メニューから、記録をファイルに書き出したり読み込んだりできます。
+- 「Googleでログイン」すると、同じアカウントのほかの端末でも同じ猫たちを見られます。速さの変更、一時停止、やり直しはどの端末からでもでき、ほかの端末には最長30秒ほどで届きます。ログインしなくても遊べます。
 
 ## 猫の決まり
 
@@ -54,6 +55,7 @@ npm install
 npm run dev        # 開発サーバー
 npm test           # 遺伝・繁殖・部屋・保存のテスト
 npm run test:e2e   # PC とスマホ縦画面での表示と操作のテスト
+npm run test:cloud # ログインと端末をまたいだ保存のテスト(Firebase エミュレーターを使う。Java 21 以上が必要)
 npm run build      # dist/ に静的ファイルを出力
 ```
 
@@ -69,12 +71,42 @@ const GTM_ID = 'GTM-XXXXXXX';
 
 環境変数 `GTM_ID` に値があれば、`config.js` より優先します。
 
+### Google ログインと端末をまたいだ保存(Firebase)
+
+設定がなければ、ログインのボタンは出ず、記録はブラウザの中だけに保存されます。使うときは、次の準備をします。
+
+1. [Firebase コンソール](https://console.firebase.google.com/)でプロジェクトを作り、ウェブアプリを1つ登録します。
+2. Authentication で Google ログインを有効にし、「設定」の承認済みドメインに公開先のドメインを足します。
+3. Firestore Database を本番環境モードで作ります。場所はあとから変えられません(東京は `asia-northeast1`)。
+4. ウェブアプリの設定値を `config.js` に書きます。GitHub Pages で使うには、同じ名前と値をリポジトリの Variables にも登録します。
+
+   ```js
+   const FIREBASE_API_KEY = '…';      // apiKey
+   const FIREBASE_AUTH_DOMAIN = '…';  // authDomain
+   const FIREBASE_PROJECT_ID = '…';   // projectId
+   const FIREBASE_APP_ID = '…';       // appId
+   ```
+
+5. 記録を本人だけが読み書きできるようにする `firestore.rules` を公開します。公開するまでは、クラウドに保存できません。
+
+   ```sh
+   npx firebase-tools@latest login
+   npm run deploy:rules -- --project プロジェクトID
+   ```
+
+環境変数に同じ名前の値が1つでもあれば、`config.js` ではなく環境変数を使います。4つのうち一部しかないときは、ビルドがエラーになります。
+
+- 記録は Firestore の `saves/{uid}` に、1人1文書で保存します。名前やメールアドレスは保存しません。
+- 猫の成長と繁殖は記録から決まるので、時間が進むだけなら端末どうしは食い違いません。操作したときだけ、ほかの端末の記録を差し替えます(`src/cloud/sync.ts`)。
+- 1文書の上限は1MiBで、約4万匹まで保存できます。超えたら知らせて、ブラウザ内の保存だけを続けます。
+
 ### GitHub Pages への公開
 
 `main` に push すると、`.github/workflows/deploy.yml` がテストとビルドをして GitHub Pages に公開します。
 
 - リポジトリの Settings → Pages で、Source を「GitHub Actions」にしておきます。
 - Settings → Secrets and variables → Actions → Variables に `GTM_ID` を登録しておくと、Google Tag Manager のタグが入ります。登録がなければ入りません。
+- 同じ場所に `FIREBASE_API_KEY`、`FIREBASE_AUTH_DOMAIN`、`FIREBASE_PROJECT_ID`、`FIREBASE_APP_ID` を登録しておくと、Google ログインを使えます。
 
 ### デザイン確認画面
 

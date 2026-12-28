@@ -19,15 +19,16 @@ export function select<T extends string>(label: string, options: [T, string][], 
 export const button = (text: string, onclick: () => void, className = ''): HTMLButtonElement =>
   h('button', { type: 'button', className, onclick }, text);
 
-/** 開くたびに作り、閉じたら消えるダイアログ */
-export function openDialog(title: string, body: (close: () => void) => (Node | string)[], className = ''): HTMLDialogElement {
+/** 開くたびに作り、閉じたら消えるダイアログ。fixed は、答えを選ぶまで閉じられないようにする */
+export function openDialog(title: string, body: (close: () => void) => (Node | string)[], className = '', fixed = false): HTMLDialogElement {
   const id = `d${Math.random().toString(36).slice(2)}`;
   const d = h('dialog', { className });
   d.setAttribute('aria-labelledby', id);
-  d.setAttribute('closedby', 'any');
+  d.setAttribute('closedby', fixed ? 'none' : 'any');
   const close = () => d.close();
-  d.append(h('header', {}, h('h1', { id }, title), button('閉じる', close, 'quiet')), ...body(close));
-  if (!('closedBy' in HTMLDialogElement.prototype)) {
+  d.append(h('header', {}, h('h1', { id }, title), ...(fixed ? [] : [button('閉じる', close, 'quiet')])), ...body(close));
+  if (fixed) d.addEventListener('cancel', (e) => e.preventDefault());
+  else if (!('closedBy' in HTMLDialogElement.prototype)) {
     let pressed = false;
     const outside = (e: PointerEvent) => {
       const r = d.getBoundingClientRect();

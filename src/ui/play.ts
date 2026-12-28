@@ -18,7 +18,30 @@ export function download(name: string, text: string): void {
 }
 export const fileName = (): string => `nekomamire-${new Date().toLocaleDateString('sv-SE')}.json`;
 
-export function mountPlay(app: HTMLElement, s: Session, o: { onReset(): void; onImport(file: File): void }): () => void {
+export interface PlayOptions {
+  onReset(): void;
+  onImport(file: File): void;
+  /** 利用者が速さや停止を変え、保存が済んだ */
+  onOperate(): void;
+  /** 画面が隠れ、保存が済んだ */
+  onLeave(): void;
+  /** 別のタブに譲って止まった */
+  onSleep(): void;
+  /** ログインの状態とボタン */
+  account?(): Node;
+  /** すべての端末で記録を共有しているか */
+  shared(): boolean;
+  /** 保存について知らせることがあれば、その文 */
+  warning(): string;
+  news?: string;
+  place?: number;
+  selected?: number;
+  /** 遊んでいる途中で記録を差し替えたとき、留守の間のできごとを知らせない */
+  quiet?: boolean;
+}
+export interface Play { stop(): void; sleep(): void; rooms(): number[]; readonly place: number; readonly selected: number }
+
+export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
   const { world: w, clock } = s;
   const abort = new AbortController();
   const { signal } = abort;
@@ -39,18 +62,26 @@ export function mountPlay(app: HTMLElement, s: Session, o: { onReset(): void; on
   panel.setAttribute('aria-label', '選んだ猫');
   const busy = h('div', { className: 'busy', hidden: true }, h('p', {}, '留守の間のできごとを計算しています'), h('progress', { max: 1, value: 0 }));
 
-  const play = button('', () => { settleClock(); clock.paused = !clock.paused; controls(); save(); }, 'primary');
+  const play = button('', () => { settleClock(); clock.paused = !clock.paused; controls(); operate(); }, 'primary');
   const range = h('input', { type: 'range', min: '0', max: '1', step: 'any', id: 'speed' });
   const speedLabel = h('output');
   const left = h('small');
   range.oninput = () => {
+    // 精算で日付が進むと、つまみは今の速度の位置に戻るので、先に読む
+    const p = Number(range.value);
     settleClock();
     // 両端のすぐ近くでは、端の速度にそろえる
-    const p = Number(range.value);
     clock.speed = speedAt(p < 0.01 ? 0 : p > 0.99 ? 1 : p);
     controls();
   };
-  range.onchange = () => save();
+  range.onchange = () => operate();
+  let operated = false;
+  function operate(): void {
+    // 留守の分を計算している間は保存できないので、終わってから伝える
+    if (running) { operated = true; return; }
+    save();
+    o.onOperate();
+  }
   function controls(): void {
     const over = w.day >= END_DAY;
     play.textContent = over ? '20年たちました' : clock.paused ? '時間を進める' : '一時停止';
@@ -119,9 +150,9 @@ export function mountPlay(app: HTMLElement, s: Session, o: { onReset(): void; on
       button('ファイルから読み込む', () => { close(); file.click(); }),
       button('最初からやり直す', () => {
         close();
-        openDialog('最初からやり直しますか?', (shut) => [h('p', {}, `${w.cats.length}匹の記録は消えます。残したいときは、先にファイルへ書き出してください。`),
+        openDialog('最初からやり直しますか?', (shut) => [h('p', {}, `${o.shared() ? 'ログイン中のすべての端末で、' : ''}${w.cats.length}匹の記録が消えます。残したいときは、先にファイルへ書き出してください。`),
           h('div', { className: 'group' }, Object.assign(button('やめる', shut), { autofocus: true }), button('書き出す', exportFile), button('消してやり直す', () => { shut(); stop(); o.onReset(); }, 'danger'))]);
-      })), h('p', { className: 'note' }, '続きはこのブラウザに自動で保存されます。閉じている間も、選んだ速さで時間が進みます。')]);
+      })), ...(o.account ? [o.account()] : []), h('p', { className: 'note' }, '続きはこのブラウザに自動で保存されます。閉じている間も、選んだ速さで時間が進みます。')]);
   }
 
   app.replaceChildren(h('main', { className: 'play' },
@@ -200,8 +231,9 @@ export function mountPlay(app: HTMLElement, s: Session, o: { onReset(): void; on
     mansion.settle();
     visit(scene.place);
     save();
+    if (operated) { operated = false; o.onOperate(); }
     const kittens = log.births.flatMap(([, k]) => k);
-    if (away > 60_000 && w.day < END_DAY) openDialog('おかえりなさい', (close) => [
+    if (away > 60_000 && w.day < END_DAY && !o.quiet) openDialog('おかえりなさい', (close) => [
       h('p', {}, `留守の間に${dateText(w.day - from)}(${w.day - from}日)たちました。${kittens.length ? `${log.births.length}匹の母猫から子猫が${kittens.length}匹生まれ、` : '子猫は生まれず、'}新しいカップルは${log.pairs}組です。`),
       h('div', { className: 'cats' }, ...kittens.slice(-12).reverse().map((c) => catButton(w, c, (id) => { close(); select(id, true); }, categoryOf(phenotype(c.genotype))))),
       ...(kittens.length > 12 ? [h('p', { className: 'note' }, `最近生まれた12匹を表示しています。`)] : []),
@@ -219,20 +251,24 @@ export function mountPlay(app: HTMLElement, s: Session, o: { onReset(): void; on
     const ok = store(s);
     savedAt = Date.now();
     dirty = false;
-    banner.hidden = ok;
-    if (!ok) banner.replaceChildren('このブラウザに保存できません。閉じると続きが消えるため、ファイルに書き出してください。', button('書き出す', exportFile));
+    const text = ok ? o.warning() : 'このブラウザに保存できません。閉じると続きが消えるため、ファイルに書き出してください。';
+    banner.hidden = !text;
+    // 同じ文のままなら作り直さない(押そうとしているボタンが入れ替わらないように)
+    if (text && banner.firstChild?.textContent !== text) banner.replaceChildren(text, button('書き出す', exportFile));
   }
   function stop(): void { abort.abort(); clearInterval(timer); cancelAnimationFrame(raf); }
 
-  addEventListener('storage', (e) => {
-    // 別のタブが続きを進め始めたら、二重に保存しないようこちらは止まる
-    if (e.key !== SAVE_KEY || asleep) return;
+  addEventListener('storage', (e) => { if (e.key === SAVE_KEY) sleep(); }, { signal });
+  /** 別のタブが続きを進め始めたら、二重に保存しないようこちらは止まる */
+  function sleep(): void {
+    if (asleep) return;
     asleep = true;
     stop();
+    o.onSleep();
     banner.hidden = false;
     banner.replaceChildren('別のタブで続きが開かれたため、こちらは止まりました。', button('こちらで続ける', () => location.reload()));
-  }, { signal });
-  document.addEventListener('visibilitychange', () => { settleClock(); if (document.hidden) save(); }, { signal });
+  }
+  document.addEventListener('visibilitychange', () => { settleClock(); if (document.hidden) { save(); o.onLeave(); } }, { signal });
   addEventListener('pagehide', () => save(), { signal });
 
   // ---- 操作
@@ -275,13 +311,15 @@ export function mountPlay(app: HTMLElement, s: Session, o: { onReset(): void; on
     if (since > 10_000 || (dirty && since > 2000)) save();
   }, 250);
 
-  news.textContent = '猫を押すと、名前や家族がわかります';
+  news.textContent = o.news ?? '猫を押すと、名前や家族がわかります';
   news.onclick = () => select(mansion.catsIn(scene.place)[0] ?? 0, true);
   tickStart = performance.now();
-  visit(0);
+  const at = o.place ?? 0;
+  visit(at < mansion.rooms && (at >= 0 || floorOf(at) < mansion.floors) ? at : 0);
+  if (o.selected !== undefined && o.selected < w.cats.length) select(o.selected);
   controls();
   settleClock();
   if (!running) save();
   raf = requestAnimationFrame(frame);
-  return stop;
+  return { stop, sleep, rooms: () => mansion.snapshot(), get place() { return scene.place; }, get selected() { return scene.selected; } };
 }

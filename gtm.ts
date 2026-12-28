@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import type { HtmlTagDescriptor, Plugin } from 'vite';
 
-/** config.js の文字列から GTM_ID を読む(実行はしない)。書かれていない、または形が違うときは undefined */
-export function gtmId(source: string): string | undefined {
+/** config.js の文字列から、名前のついた文字列を読む(実行はしない)。書かれていないときは undefined */
+export function readValue(source: string, name: string): string | undefined {
   const code = source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-  const id = code.match(/\bGTM_ID\b['"]?\s*[:=]\s*(['"`])(.*?)\1/)?.[2].trim();
-  return valid(id);
+  return code.match(new RegExp(`\\b${name}\\b['"]?\\s*[:=]\\s*(['"\`])(.*?)\\1`))?.[2].trim();
 }
+/** GTM_ID を読む。形が違うときも undefined */
+export const gtmId = (source: string): string | undefined => valid(readValue(source, 'GTM_ID'));
 const valid = (id = ''): string | undefined => (/^GTM-[A-Z0-9]+$/.test(id) ? id : undefined);
 
 /** 環境変数 GTM_ID(GitHub Actions では vars.GTM_ID)に値があればそれを、なければ config.js を使う */
@@ -24,12 +25,12 @@ export const gtmTags = (id: string): HtmlTagDescriptor[] => [
   },
 ];
 
-/** 環境変数か config.js に GTM_ID があれば、ページにタグを埋め込む。操作テスト用のビルド(--mode e2e)には入れない */
+/** 環境変数か config.js に GTM_ID があれば、ページにタグを埋め込む。操作テスト用のビルド(--mode e2e / cloud)には入れない */
 export function gtm(file: URL): Plugin {
   let off = false;
   return {
     name: 'gtm',
-    configResolved(c) { off = c.mode === 'e2e'; },
+    configResolved(c) { off = c.mode === 'e2e' || c.mode === 'cloud'; },
     transformIndexHtml() {
       const env = process.env.GTM_ID;
       if (off || (!env?.trim() && !existsSync(file))) return;

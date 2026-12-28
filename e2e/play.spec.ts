@@ -63,6 +63,13 @@ test('速さを両端まで変えられる', async ({ page }) => {
   await range.fill('1');
   await expect(page.locator('.speed')).toContainText('1年 = 1分');
   await expect(page.locator('.when strong')).not.toHaveText(/^0年0か月/, { timeout: 15_000 });
+  // つまみを動かした瞬間に日付が進んでも、変えた速さが残る
+  for (let i = 0; i < 8; i++) {
+    await range.fill('1');
+    await page.waitForTimeout(200); // 最速では 0.16 秒に 1 日進む
+    await range.fill('0');
+    await expect(page.locator('.speed')).toContainText('1か月 = 1日');
+  }
 });
 
 test('留守の間も時間が進み、部屋や猫を見て回れる', async ({ page }, info) => {

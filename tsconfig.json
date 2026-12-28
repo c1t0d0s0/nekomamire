@@ -5,5 +5,5 @@
     "strict": true, "noUnusedLocals": true, "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true, "noEmit": true, "isolatedModules": true
   },
-  "include": ["src", "tests", "e2e", "*.config.ts"]
+  "include": ["src", "tests", "e2e", "e2e-cloud", "*.config.ts"]
 }
