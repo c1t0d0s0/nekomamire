@@ -8,6 +8,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <title>猫まみれ</title>
+  <!-- ブラウザの言語が日本語でなければ英語にする。画面の文は src/i18n.ts がこの lang を見て選ぶ -->
+  <script>if (!/^ja\b/i.test(navigator.language)) { document.documentElement.lang = 'en'; document.title = 'Nekomamire'; }</script>
 </head>
 <body>
   <div id="app"></div>

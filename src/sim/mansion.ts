@@ -1,3 +1,4 @@
+import { L } from '../i18n';
 import { Rng } from '../rng';
 import { ageDays, NONE, type Cat, type World } from './world';
 
@@ -172,5 +173,9 @@ const THEMES = ['居間', '和室', 'ひだまり', '遊び部屋', '図書室',
 export type Theme = (typeof THEMES)[number];
 /** 同じ階に同じ内装が並ばないようにずらす */
 export const themeOf = (room: number): Theme => THEMES[(room + Math.floor(room / PER_FLOOR)) % THEMES.length];
-export const roomName = (place: number): string =>
-  place >= 0 ? `${floorOf(place) + 1}${String((place % PER_FLOOR) + 1).padStart(2, '0')}号室` : `${floorOf(place) + 1}階の廊下`;
+export function roomName(place: number): string {
+  const floor = floorOf(place) + 1;
+  if (place < 0) return L(`${floor}階の廊下`, `Floor ${floor} hallway`);
+  const no = `${floor}${String((place % PER_FLOOR) + 1).padStart(2, '0')}`;
+  return L(`${no}号室`, `Room ${no}`);
+}

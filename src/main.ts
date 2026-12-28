@@ -1,3 +1,4 @@
+import { L } from './i18n';
 import './style.css';
 import { sameHistory } from './cloud/sync';
 import { h, button, openDialog } from './ui/dom';
@@ -54,7 +55,7 @@ async function onImport(file: File): Promise<void> {
     play(s);
     cloud?.operated();
   } catch (e) {
-    openDialog('読み込めませんでした', () => [h('p', {}, `${e instanceof SyntaxError ? '保存データが壊れています' : (e as Error).message}。今の猫たちはそのままです。`)]);
+    openDialog(L('読み込めませんでした', "Couldn't open the file"), () => [h('p', {}, `${e instanceof SyntaxError ? L('保存データが壊れています', 'The save data is damaged') : (e as Error).message}${L('。今の猫たちはそのままです。', '. Your current cats are unchanged.')}`)]);
   }
 }
 
@@ -64,13 +65,13 @@ function adopt(text: string | null, lost: boolean): void {
   closeDialogs();
   if (text === null) {
     erase();
-    if (before) setup(banner('ほかの端末で「最初からやり直す」が押されたため、最初の画面に戻りました。'));
+    if (before) setup(banner(L('ほかの端末で「最初からやり直す」が押されたため、最初の画面に戻りました。', '“Start over” was pressed on another device, so you are back at the start.')));
     return;
   }
   const s = unpack(text);
   const more: Partial<PlayOptions> = {};
   if (before) {
-    more.news = lost ? 'ほかの端末で先に操作されたため、そちらに合わせました' : 'ほかの端末の操作に合わせました';
+    more.news = lost ? L('ほかの端末で先に操作されたため、そちらに合わせました', 'Another device made a change first, so this one now matches it') : L('ほかの端末の操作に合わせました', 'Updated to match your other device');
     more.quiet = performance.now() - viewedAt > 15_000;
     const mine = stored();
     if (mine && sameHistory(mine, text)) {
@@ -92,7 +93,7 @@ if (new URLSearchParams(location.search).has('debug')) {
     resume: () => { if (!view) try { play(unpack(stored()!)); } catch { /* 続きがない */ } },
     sleep: () => {
       if (view) view.sleep();
-      else setup(banner('別のタブで続きが開かれています。', button('こちらで続ける', () => location.reload())));
+      else setup(banner(L('別のタブで続きが開かれています。', 'Your cats are open in another tab.'), button(L('こちらで続ける', 'Continue here'), () => location.reload())));
     },
   });
   const text = stored();
@@ -100,7 +101,7 @@ if (new URLSearchParams(location.search).has('debug')) {
   let problem: Node | undefined;
   if (text) {
     try { session = unpack(text); } catch {
-      problem = banner('前回の続きを読み込めませんでした。新しくはじめると、前回の記録は上書きされます。', button('前回の記録を書き出す', () => download(fileName(), text)));
+      problem = banner(L('前回の続きを読み込めませんでした。新しくはじめると、前回の記録は上書きされます。', "Couldn't load your last game. Starting a new one will overwrite it."), button(L('前回の記録を書き出す', 'Export the last game'), () => download(fileName(), text)));
     }
   }
   if (session) play(session); else setup(problem);

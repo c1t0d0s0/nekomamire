@@ -5,7 +5,7 @@ export default defineConfig({
   timeout: 60_000,
   workers: 3,
   fullyParallel: true,
-  use: { baseURL: 'http://localhost:4175' },
+  use: { baseURL: 'http://localhost:4175', locale: 'ja-JP' },
   projects: [
     { name: 'pc', use: { viewport: { width: 1280, height: 800 } } },
     { name: 'phone', use: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } },

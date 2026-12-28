@@ -1,3 +1,4 @@
+import { L } from '../i18n';
 /** 要素を作る。文字は必ずテキストとして入る */
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K, props: Partial<HTMLElementTagNameMap[K]> & { data?: Record<string, string> } = {}, ...kids: (Node | string)[]
@@ -26,7 +27,7 @@ export function openDialog(title: string, body: (close: () => void) => (Node | s
   d.setAttribute('aria-labelledby', id);
   d.setAttribute('closedby', fixed ? 'none' : 'any');
   const close = () => d.close();
-  d.append(h('header', {}, h('h1', { id }, title), ...(fixed ? [] : [button('閉じる', close, 'quiet')])), ...body(close));
+  d.append(h('header', {}, h('h1', { id }, title), ...(fixed ? [] : [button(L('閉じる', 'Close'), close, 'quiet')])), ...body(close));
   if (fixed) d.addEventListener('cancel', (e) => e.preventDefault());
   else if (!('closedBy' in HTMLDialogElement.prototype)) {
     let pressed = false;

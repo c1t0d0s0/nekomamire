@@ -1,3 +1,4 @@
+import { L, many } from '../i18n';
 import { coatName, phenotype } from '../genetics/phenotype';
 import { ageText } from '../sim/clock';
 import { ageDays, type World } from '../sim/world';
@@ -36,13 +37,13 @@ export function openTree(w: World, start: number, onPick?: (id: number) => void)
   const sizer = h('div', { className: 'sizer' }, layer);
   const view = h('div', { className: 'forest' }, sizer);
   view.setAttribute('role', 'group');
-  view.setAttribute('aria-label', '家系図のツリー');
+  view.setAttribute('aria-label', L('家系図のツリー', 'Family tree view'));
   const who = h('p', { className: 'focus' });
   const expand = button('', () => { all = !all; defaults(); relayout(`c${focus}`); });
   const [minus, plus] = [button('−', () => setZoom(zoom - 1)), button('+', () => setZoom(zoom + 1))];
-  minus.setAttribute('aria-label', '縮小');
-  plus.setAttribute('aria-label', '拡大');
-  const bar = h('div', { className: 'group' }, ...(onPick ? [button('この猫を見る', () => { d.close(); onPick(focus); }, 'primary')] : []), expand, minus, plus);
+  minus.setAttribute('aria-label', L('縮小', 'Zoom out'));
+  plus.setAttribute('aria-label', L('拡大', 'Zoom in'));
+  const bar = h('div', { className: 'group' }, ...(onPick ? [button(L('この猫を見る', 'View cat'), () => { d.close(); onPick(focus); }, 'primary')] : []), expand, minus, plus);
 
   function defaults(): void {
     open = new Set([focus, ...(all ? descendants(kids, focus) : [])]);
@@ -75,8 +76,8 @@ export function openTree(w: World, start: number, onPick?: (id: number) => void)
     const now = keep ? at(find(keep)) : undefined;
     if (old && now) view.scrollTo(scroll.x + now.x - old.x, scroll.y + now.y - old.y);
     const c = w.cats[focus];
-    who.replaceChildren(h('b', {}, catName(c)), ` ${sexText(c)} ${ageText(ageDays(w, c))} ${coatName(phenotype(c.genotype))} 子孫${descendants(kids, focus).size}匹`);
-    expand.textContent = all ? '最初の表示に戻す' : '子孫をすべて開く';
+    who.replaceChildren(h('b', {}, catName(c)), ` ${[sexText(c), ageText(ageDays(w, c)), coatName(phenotype(c.genotype))].join(L(' ', ', '))}${L(' ', ', ')}${L(`子孫${descendants(kids, focus).size}匹`, many(descendants(kids, focus).size, 'descendant'))}`);
+    expand.textContent = all ? L('最初の表示に戻す', 'Collapse') : L('子孫をすべて開く', 'Show all');
     expand.disabled = !kids.has(focus);
     render(true);
   }
@@ -123,11 +124,11 @@ export function openTree(w: World, start: number, onPick?: (id: number) => void)
     e.style.height = `${i.h}px`;
     e.className = i.kind === 'kids' || i.kind === 'parents' ? 'twig' : `kin ${i.kind}`;
     if (i.kind === 'parents') {
-      e.textContent = '両親を開く';
+      e.textContent = L('両親を開く', 'Show parents');
       e.onclick = () => toggle(i);
     } else if (i.kind === 'kids') {
-      e.textContent = i.elsewhere !== undefined ? '子は別の枝に' : `子${i.count}匹 ${i.open ? '−' : '+'}`;
-      e.setAttribute('aria-label', `${catName(w.cats[i.id])}の${e.textContent.replace(/ .$/, '')}`);
+      e.textContent = i.elsewhere !== undefined ? L('子は別の枝に', 'Other branch') : `${L(`子${i.count}匹`, many(i.count!, 'kitten'))} ${i.open ? '−' : '+'}`;
+      e.setAttribute('aria-label', `${catName(w.cats[i.id])}${L('の', ': ')}${e.textContent.replace(/ .$/, '')}`);
       if (i.elsewhere === undefined) e.setAttribute('aria-expanded', String(i.open)); else e.removeAttribute('aria-expanded');
       e.onclick = () => toggle(i);
     } else {
@@ -221,9 +222,9 @@ export function openTree(w: World, start: number, onPick?: (id: number) => void)
   let queued = 0;
   view.addEventListener('scroll', () => { queued ||= requestAnimationFrame(() => { queued = 0; render(); }); }, { passive: true });
 
-  const d: HTMLDialogElement = openDialog('家系図', () => [
+  const d: HTMLDialogElement = openDialog(L('家系図', 'Family tree'), () => [
     h('div', { className: 'tools' }, who, bar), view,
-    h('p', { className: 'note' }, '猫を押すと、その猫が中心になります。'),
+    h('p', { className: 'note' }, L('猫を押すと、その猫が中心になります。', 'Press a cat to put it at the center.')),
   ], 'family');
   const watch = new ResizeObserver(() => { resize(); render(); });
   watch.observe(view);

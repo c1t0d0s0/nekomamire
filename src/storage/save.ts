@@ -1,3 +1,4 @@
+import { L } from '../i18n';
 import { clampSpeed, Clock } from '../sim/clock';
 import type { World } from '../sim/world';
 import { deserialize, serialize } from './codec';
@@ -13,9 +14,9 @@ export function pack(s: Session): string {
 }
 export function unpack(text: string): Session {
   const d = JSON.parse(text);
-  if (d?.app !== 'nekomamire') throw new Error('猫まみれの保存ファイルではありません');
-  if (d.version !== 1) throw new Error('対応していない保存データの版です');
-  if (![d.speed, d.at, d.carry].every(Number.isFinite)) throw new Error('保存データが壊れています');
+  if (d?.app !== 'nekomamire') throw new Error(L('猫まみれの保存ファイルではありません', "This isn't a Nekomamire save file"));
+  if (d.version !== 1) throw new Error(L('対応していない保存データの版です', "This version of the save data isn't supported"));
+  if (![d.speed, d.at, d.carry].every(Number.isFinite)) throw new Error(L('保存データが壊れています', 'The save data is damaged'));
   return {
     world: deserialize(d.world),
     rooms: String(d.rooms).split(' ').map((r) => parseInt(r, 36)),

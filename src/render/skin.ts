@@ -1,3 +1,4 @@
+import { L } from '../i18n';
 import type { Look, Pigment, Tabby } from '../genetics/phenotype';
 import { Rng } from '../rng';
 
@@ -75,7 +76,7 @@ export const EYES = {
   amber: ['#eb9a35', '#b8620c'], copper: ['#d9773a', '#8f3d12'], blue: ['#66b1e6', '#2b7cc0'],
 } as const;
 export type EyeColor = keyof typeof EYES;
-export const EYE_NAMES: Record<EyeColor, string> = { green: '緑', hazel: 'ヘーゼル', gold: '金', amber: 'こはく', copper: '銅', blue: '青' };
+export const EYE_NAMES: Record<EyeColor, string> = { green: L('緑', 'Green'), hazel: L('ヘーゼル', 'Hazel'), gold: L('金', 'Gold'), amber: L('こはく', 'Amber'), copper: L('銅', 'Copper'), blue: L('青', 'Blue') };
 /** 虹彩の色素が少ない順 */
 export const IRIS: EyeColor[] = ['green', 'hazel', 'gold', 'amber', 'copper'];
 
@@ -97,16 +98,16 @@ export function eyesOf(look: Look, seed: number): [EyeColor, EyeColor] {
 
 /** 色素のない肌(薄い順)と、毛の色素が出た肌 */
 const PINK = ['#f8c6be', '#ec9d97', '#d47d75'];
-const PINK_NAMES = ['淡いピンク', 'ピンク', '濃いピンク'];
+const PINK_NAMES = [L('淡いピンク', 'Light pink'), L('ピンク', 'Pink'), L('濃いピンク', 'Deep pink')];
 const BARE: Record<Pigment, [color: string, name: string]> = {
-  black: ['#77676a', '黒'], blue: ['#626c7c', 'グレー'], chocolate: ['#a87562', 'チョコ'],
-  lilac: ['#ad8c97', 'ラベンダー'], cinnamon: ['#b06c54', 'シナモン'], fawn: ['#c8998a', 'フォーン'],
+  black: ['#77676a', L('黒', 'Black')], blue: ['#626c7c', L('グレー', 'Gray')], chocolate: ['#a87562', L('チョコ', 'Chocolate')],
+  lilac: ['#ad8c97', L('ラベンダー', 'Lavender')], cinnamon: ['#b06c54', L('シナモン', 'Cinnamon')], fawn: ['#c8998a', L('フォーン', 'Fawn')],
 };
 
 /** 白の入り方。遺伝子型では決まらない個体差で、猫ごとに変わらない */
 export type Marking = 'none' | 'socks' | 'mitted' | 'low' | 'patched' | 'van' | 'high';
 export const MARKING_NAMES: Record<Marking, string> = {
-  none: 'なし', socks: '靴下', mitted: '靴下と胸元の白', low: '足とお腹が白い', patched: 'ブチ', van: '頭としっぽだけに色', high: '背中に色が残る',
+  none: L('なし', 'None'), socks: L('靴下', 'Socks'), mitted: L('靴下と胸元の白', 'Socks and chest'), low: L('足とお腹が白い', 'White legs and belly'), patched: L('ブチ', 'Patches'), van: L('頭としっぽだけに色', 'Color on head and tail only'), high: L('背中に色が残る', 'Color on the back'),
 };
 /** 白斑の少なさ・多さごとの柄と、出る割合(おおまかな値) */
 const MARKINGS: Record<0 | 1 | 2, [Marking, number][]> = {
@@ -204,12 +205,12 @@ export class Skin {
     this.inner = [ear(-0.72), ear(0.72)];
     const brick = look.agouti && !look.point; // 縞のある猫の鼻は、れんが色
     [this.nose, this.noseName] = plainAt(0, 0.42) ? [pink, PINK_NAMES[look.tone]]
-      : brick ? [mix(pigmented, PINK[2], 0.65), 'れんが色'] : [pigmented, bareName];
+      : brick ? [mix(pigmented, PINK[2], 0.65), L('れんが色', 'Brick red')] : [pigmented, bareName];
     const p = new Rng(seed ^ 0x7f4a7c15);
     const allPink = look.dominantWhite || look.white > 0 || look.orange === 'full';
     const mottled = !allPink && look.orange === 'mosaic';
     this.pads = [0, 1, 2, 3].map(() => [0, 1, 2, 3, 4].map(() => (allPink || (mottled && p.chance(0.5)) ? pink : pigmented)));
-    this.padName = allPink ? PINK_NAMES[look.tone] : mottled ? `ピンクと${bareName}のまだら` : bareName;
+    this.padName = allPink ? PINK_NAMES[look.tone] : mottled ? L(`ピンクと${bareName}のまだら`, `Pink and ${bareName.toLowerCase()} mix`) : bareName;
     const deep = !look.dominantWhite && !look.point && look.orange === 'none' && !look.agouti && look.pigment === 'black';
     this.base = look.dominantWhite || (look.white && this.marking !== 'socks' && this.marking !== 'mitted') ? WHITE : look.point ? POINT_BODY : this.flat(look.orange === 'full', false);
     this.outline = deep ? '#2b2726' : '#62504a';

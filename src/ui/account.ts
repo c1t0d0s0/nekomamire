@@ -1,3 +1,4 @@
+import { L, many } from '../i18n';
 import type { Account } from '../cloud/firebase';
 import { config } from '../cloud/config';
 import { Sync, SYNC_KEY, type Choice, type Status } from '../cloud/sync';
@@ -7,12 +8,12 @@ import { button, h, openDialog } from './dom';
 import { download, fileName } from './play';
 
 const TEXT: Record<Status, string> = {
-  'signed-out': '', expired: 'ログインが切れています。この端末での保存は続けています。',
-  checking: '記録を確かめています', synced: '保存済みです。ほかの端末でも続きを見られます。',
-  offline: 'つながっていません。この端末での保存は続け、つながったら送ります。',
-  denied: 'クラウドに保存できません。この端末での保存は続けています。',
-  big: '猫が増え、クラウドに保存できる大きさを超えました。この端末での保存は続けています。',
-  newer: 'クラウドの記録を読めません。ページを再読み込みすると直ることがあります。',
+  'signed-out': '', expired: L('ログインが切れています。この端末での保存は続けています。', 'You have been signed out. Your cats are still saved on this device.'),
+  checking: L('記録を確かめています', 'Checking your cats'), synced: L('保存済みです。ほかの端末でも続きを見られます。', 'Saved. You can pick up where you left off on your other devices.'),
+  offline: L('つながっていません。この端末での保存は続け、つながったら送ります。', "You're offline. Your cats are saved on this device and will sync when you reconnect."),
+  denied: L('クラウドに保存できません。この端末での保存は続けています。', "Can't save to the cloud. Your cats are still saved on this device."),
+  big: L('猫が増え、クラウドに保存できる大きさを超えました。この端末での保存は続けています。', 'You have more cats than the cloud can store. They are still saved on this device.'),
+  newer: L('クラウドの記録を読めません。ページを再読み込みすると直ることがあります。', "Can't read your cloud save. Reloading the page may help."),
 };
 
 export interface Cloud {
@@ -75,7 +76,7 @@ export function startCloud(o: {
     problem = '';
     refresh();
     try { await (await load()).signIn(); } catch (e) {
-      problem = e instanceof TypeError ? 'つながりませんでした。通信を確かめて、もう一度押してください。' : (e as Error).message;
+      problem = e instanceof TypeError ? L('つながりませんでした。通信を確かめて、もう一度押してください。', "Couldn't connect. Check your connection and try again.") : (e as Error).message;
     }
     busy = false;
     refresh();
@@ -94,15 +95,16 @@ export function startCloud(o: {
       if (synced) o.clear();
     };
     if (!sync.pending) { leave(); return; }
-    openDialog('送れていない変更があります', (close) => [h('p', {}, 'ログアウトすると、この端末の記録は消えます。まだクラウドに送れていない変更は戻せません。'),
-      h('div', { className: 'group' }, Object.assign(button('やめる', close), { autofocus: true }), button('書き出す', () => save(stored())), button('ログアウトする', () => { close(); leave(); }, 'danger'))]);
+    openDialog(L('送れていない変更があります', 'Some changes are not synced yet'), (close) => [h('p', {}, L('ログアウトすると、この端末の記録は消えます。まだクラウドに送れていない変更は戻せません。', "Signing out removes your cats from this device. Changes that haven't reached the cloud will be lost.")),
+      h('div', { className: 'group' }, Object.assign(button(L('やめる', 'Cancel'), close), { autofocus: true }), button(L('書き出す', 'Export'), () => save(stored())), button(L('ログアウトする', 'Sign out'), () => { close(); leave(); }, 'danger'))]);
   }
   const save = (text: string | null) => { if (text) download(fileName(), text); };
 
   function describe(text: string | null): string {
-    if (text === null) return '「最初からやり直す」を押したので、猫はいません。';
+    if (text === null) return L('「最初からやり直す」を押したので、猫はいません。', 'No cats, because “Start over” was pressed.');
     const { world, clock } = unpack(text);
-    return `${world.cats.length}匹、${dateText(world.day)}目。${clock.paused ? '止まっています' : speedText(clock.speed)}。`;
+    const pace = clock.paused ? L('止まっています', 'Paused') : speedText(clock.speed);
+    return L(`${world.cats.length}匹、${dateText(world.day)}目。${pace}。`, `${many(world.cats.length, 'cat')}, ${dateText(world.day)} in. ${pace}.`);
   }
   /** 答えずに閉じられないダイアログ。戻る操作で閉じられたら、もう一度開く */
   function ask<T>(title: string, body: (done: (v: T) => void) => (Node | string)[]): Promise<T> {
@@ -117,16 +119,16 @@ export function startCloud(o: {
   }
   function choose(mine: string | null, theirs: string | null, first: boolean): Promise<Choice | null> {
     const side = (title: string, text: string | null, pick: () => void) => h('section', { className: 'side' }, h('h2', {}, title), h('p', {}, describe(text)),
-      h('div', { className: 'group' }, button(`${title}を残す`, pick, 'primary'), ...(text ? [button('書き出す', () => save(text))] : [])));
-    return ask<Choice | null>('どちらの猫たちを残しますか?', (done) => [
-      h('p', {}, `${first ? 'この端末とクラウドに、別の猫たちの記録があります。' : 'つながっていない間に、ほかの端末でも操作されていました。'}選ばなかったほうは消えるので、残したいときは先に書き出してください。`),
-      h('div', { className: 'sides' }, side('この端末', mine, () => done('mine')), side('クラウド', theirs, () => done('theirs'))),
-      ...(first ? [button('ログインをやめる', () => done(null), 'quiet')] : []),
+      h('div', { className: 'group' }, button(L(`${title}を残す`, `Keep ${title.toLowerCase()}`), pick, 'primary'), ...(text ? [button(L('書き出す', 'Export'), () => save(text))] : [])));
+    return ask<Choice | null>(L('どちらの猫たちを残しますか?', 'Which cats do you want to keep?'), (done) => [
+      h('p', {}, `${first ? L('この端末とクラウドに、別の猫たちの記録があります。', 'This device and the cloud have different cats. ') : L('つながっていない間に、ほかの端末でも操作されていました。', 'Another device made changes while this one was offline. ')}${L('選ばなかったほうは消えるので、残したいときは先に書き出してください。', "The ones you don't choose will be removed, so export them first if you want to keep them.")}`),
+      h('div', { className: 'sides' }, side(L('この端末', 'This device'), mine, () => done('mine')), side(L('クラウド', 'Cloud'), theirs, () => done('theirs'))),
+      ...(first ? [button(L('ログインをやめる', 'Cancel sign-in'), () => done(null), 'quiet')] : []),
     ]);
   }
-  function discard(): Promise<boolean> { return ask<boolean>('前のアカウントの変更が残っています', (done) => [
-    h('p', {}, 'この端末には、別のアカウントでまだ送れていない変更があります。続けると、この端末の記録は消えます。'),
-    h('div', { className: 'group' }, button('ログインをやめる', () => done(false)), button('書き出す', () => save(stored())), button('消して続ける', () => done(true), 'danger')),
+  function discard(): Promise<boolean> { return ask<boolean>(L('前のアカウントの変更が残っています', 'Changes from another account remain'), (done) => [
+    h('p', {}, L('この端末には、別のアカウントでまだ送れていない変更があります。続けると、この端末の記録は消えます。', "This device has changes from another account that haven't synced. If you continue, the cats on this device will be removed.")),
+    h('div', { className: 'group' }, button(L('ログインをやめる', 'Cancel sign-in'), () => done(false)), button(L('書き出す', 'Export'), () => save(stored())), button(L('消して続ける', 'Remove and continue'), () => done(true), 'danger')),
   ]); }
 
   document.addEventListener('visibilitychange', () => {
@@ -148,18 +150,18 @@ export function startCloud(o: {
   const cloud: Cloud = {
     panel() {
       const e = h('section', { className: 'account' });
-      e.setAttribute('aria-label', 'アカウント');
+      e.setAttribute('aria-label', L('アカウント', 'Account'));
       const state = h('p', {});
       state.setAttribute('role', 'status');
       const actions = h('div', { className: 'group' });
       let shown = '';
       const draw = () => {
         const sign = sync.signedIn ? 'out' : sync.known && sync.status !== 'expired' ? '' : 'in';
-        state.textContent = problem || (sync.signedIn && sync.pending && sync.status === 'synced' ? '送信中です' : TEXT[sync.status])
-          || 'ログインすると、ほかの端末でも同じ猫たちを見られます。';
+        state.textContent = problem || (sync.signedIn && sync.pending && sync.status === 'synced' ? L('送信中です', 'Syncing') : TEXT[sync.status])
+          || L('ログインすると、ほかの端末でも同じ猫たちを見られます。', 'Sign in to see the same cats on your other devices.');
         if (`${sign}${busy}` === shown) return;
         shown = `${sign}${busy}`;
-        const b = sign === 'in' ? button('Googleでログイン', () => void signIn()) : sign === 'out' ? button('ログアウト', () => void signOut()) : null;
+        const b = sign === 'in' ? button(L('Googleでログイン', 'Sign in with Google'), () => void signIn()) : sign === 'out' ? button(L('ログアウト', 'Sign out'), () => void signOut()) : null;
         if (b) b.disabled = busy;
         actions.replaceChildren(...(b ? [b] : []));
       };

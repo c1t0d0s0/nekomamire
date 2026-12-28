@@ -1,3 +1,4 @@
+import { L, many, term } from '../i18n';
 import { categoryOf, phenotype } from '../genetics/phenotype';
 import { Scene } from '../render/scene';
 import { Rng } from '../rng';
@@ -60,8 +61,8 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
   const crowd = h('span');
   const [prev, next] = [button('◀', () => go(-1)), button('▶', () => go(1))];
   const panel = h('aside', { hidden: true });
-  panel.setAttribute('aria-label', '選んだ猫');
-  const busy = h('div', { className: 'busy', hidden: true }, h('p', {}, '留守の間のできごとを計算しています'), h('progress', { max: 1, value: 0 }));
+  panel.setAttribute('aria-label', L('選んだ猫', 'Selected cat'));
+  const busy = h('div', { className: 'busy', hidden: true }, h('p', {}, L('留守の間のできごとを計算しています', 'Working out what happened while you were away')), h('progress', { max: 1, value: 0 }));
 
   const play = button('', () => { settleClock(); clock.paused = !clock.paused; controls(); operate(); }, 'primary');
   const left = h('small', { className: 'left' });
@@ -80,10 +81,10 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
   }
   function controls(): void {
     const over = w.day >= END_DAY;
-    play.textContent = over ? '20年たちました' : clock.paused ? '時間を進める' : '一時停止';
+    play.textContent = over ? L('20年たちました', '20 years have passed') : clock.paused ? L('時間を進める', 'Resume') : L('一時停止', 'Pause');
     play.disabled = over;
     speed.show(clock.speed, w.day, over);
-    left.textContent = clock.paused && !over ? '止まっています' : remainingText(w.day, clock.speed);
+    left.textContent = clock.paused && !over ? L('止まっています', 'Paused') : remainingText(w.day, clock.speed);
   }
 
   // ---- 部屋の移動
@@ -108,65 +109,67 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
     panel.hidden = id < 0;
     if (id < 0) { hud(); return; }
     const c = w.cats[id];
-    const follow = button('追いかける', () => {
+    const follow = button(L('追いかける', 'Follow'), () => {
       following = !following;
       follow.setAttribute('aria-pressed', String(following));
       if (following && mansion.place[id] !== scene.place) visit(mansion.place[id]);
     });
     follow.setAttribute('aria-pressed', String(following));
-    panel.replaceChildren(h('div', { className: 'group' }, follow, button('家系図', () => openTree(w, id, (x) => select(x, true))), button('閉じる', () => select(-1), 'quiet')),
+    panel.replaceChildren(h('div', { className: 'group' }, follow, button(L('家系図', 'Family tree'), () => openTree(w, id, (x) => select(x, true))), button(L('閉じる', 'Close'), () => select(-1), 'quiet')),
       catDetails(w, c, (x) => select(x, true)));
     panel.scrollTo(0, 0);
     hud();
   }
 
   function openMap(): void {
-    openDialog('館内図', (close) => {
+    openDialog(L('館内図', 'Floor map'), (close) => {
       const cell = (p: number, text: string, note: string) => {
         const b = h('button', { type: 'button', onclick: () => { close(); following = false; visit(p); } }, h('b', {}, text), h('small', {}, note));
         if (p === scene.place) b.setAttribute('aria-current', 'location');
         return b;
       };
       const floors = Array.from({ length: mansion.floors }, (_, i) => mansion.floors - 1 - i).map((f) => h('div', { className: 'floor' },
-        cell(corridorOf(f), `${f + 1}階`, '廊下'),
-        ...Array.from({ length: PER_FLOOR }, (_, i) => f * PER_FLOOR + i).filter((r) => r < mansion.rooms).map((r) => cell(r, roomName(r).replace('室', ''), `${themeOf(r)} ${mansion.count(r)}匹`))));
-      return [h('p', { className: 'note' }, `${mansion.floors}階建て、${mansion.rooms}部屋に${w.cats.length}匹が暮らしています。`), h('div', { className: 'building' }, ...floors)];
+        cell(corridorOf(f), L(`${f + 1}階`, `Floor ${f + 1}`), L('廊下', 'Hallway')),
+        ...Array.from({ length: PER_FLOOR }, (_, i) => f * PER_FLOOR + i).filter((r) => r < mansion.rooms).map((r) => cell(r, roomName(r).replace(/室|Room /, ''), `${term(themeOf(r))} ${L(`${mansion.count(r)}匹`, many(mansion.count(r), 'cat'))}`))));
+      return [h('p', { className: 'note' }, L(`${mansion.floors}階建て、${mansion.rooms}部屋に${w.cats.length}匹が暮らしています。`,
+        `${many(w.cats.length, 'cat')} living in ${many(mansion.rooms, 'room')} on ${many(mansion.floors, 'floor')}.`)), h('div', { className: 'building' }, ...floors)];
     }, 'wide');
   }
 
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: () => { if (file.files?.[0]) o.onImport(file.files[0]); file.value = ''; } });
   const exportFile = () => { settleClock(); s.rooms = mansion.snapshot(); download(fileName(), pack(s)); };
   function openMenu(): void {
-    openDialog('メニュー', (close) => [speed.element, h('div', { className: 'menu' },
-      button('毛色図鑑', () => { close(); openGuide(); }),
-      button('ファイルに書き出す', () => { exportFile(); close(); }),
-      button('ファイルから読み込む', () => { close(); file.click(); }),
-      button('最初からやり直す', () => {
+    openDialog(L('メニュー', 'Menu'), (close) => [speed.element, h('div', { className: 'menu' },
+      button(L('毛色図鑑', 'Coat guide'), () => { close(); openGuide(); }),
+      button(L('ファイルに書き出す', 'Export to a file'), () => { exportFile(); close(); }),
+      button(L('ファイルから読み込む', 'Open a save file'), () => { close(); file.click(); }),
+      button(L('最初からやり直す', 'Start over'), () => {
         close();
-        openDialog('最初からやり直しますか?', (shut) => [h('p', {}, `${o.shared() ? 'ログイン中のすべての端末で、' : ''}${w.cats.length}匹の記録が消えます。残したいときは、先にファイルへ書き出してください。`),
-          h('div', { className: 'group' }, Object.assign(button('やめる', shut), { autofocus: true }), button('書き出す', exportFile), button('消してやり直す', () => { shut(); stop(); o.onReset(); }, 'danger'))]);
-      })), ...(o.account ? [o.account()] : []), h('p', { className: 'note' }, '続きはこのブラウザに自動で保存されます。閉じている間も、選んだ速さで時間が進みます。')]);
+        openDialog(L('最初からやり直しますか?', 'Start over?'), (shut) => [h('p', {}, L(`${o.shared() ? 'ログイン中のすべての端末で、' : ''}${w.cats.length}匹の記録が消えます。残したいときは、先にファイルへ書き出してください。`,
+          `This deletes ${w.cats.length === 1 ? 'your cat' : `all ${w.cats.length} cats`}${o.shared() ? ' on every device where you are signed in' : ''}. Export them to a file first if you want to keep them.`)),
+          h('div', { className: 'group' }, Object.assign(button(L('やめる', 'Cancel'), shut), { autofocus: true }), button(L('書き出す', 'Export'), exportFile), button(L('消してやり直す', 'Delete and start over'), () => { shut(); stop(); o.onReset(); }, 'danger'))]);
+      })), ...(o.account ? [o.account()] : []), h('p', { className: 'note' }, L('続きはこのブラウザに自動で保存されます。閉じている間も、選んだ速さで時間が進みます。', 'Your cats are saved in this browser automatically. Time keeps passing at the speed you chose, even while the page is closed.'))]);
   }
 
   app.replaceChildren(h('main', { className: 'play' },
-    h('header', {}, h('div', { className: 'when' }, date, total), news, h('div', { className: 'group' }, button('統計', () => openStats(w, (id) => select(id, true))), button('メニュー', openMenu))),
+    h('header', {}, h('div', { className: 'when' }, date, total), news, h('div', { className: 'group' }, button(L('統計', 'Stats'), () => openStats(w, (id) => select(id, true))), button(L('メニュー', 'Menu'), openMenu))),
     banner,
-    h('nav', {}, prev, h('div', { className: 'plate' }, place, crowd), next, button('館内図', openMap)),
+    h('nav', {}, prev, h('div', { className: 'plate' }, place, crowd), next, button(L('館内図', 'Floor map'), openMap)),
     h('div', { className: 'view' }, canvas, panel, busy),
     h('footer', {}, play, left, file)));
 
   function hud(): void {
     const p = scene.place;
     const corridor = p < 0;
-    date.textContent = `${dateText(w.day)}目`;
-    total.textContent = `${w.cats.length}匹 / ${mansion.rooms}部屋`;
-    place.textContent = corridor ? roomName(p) : `${roomName(p)} ${themeOf(p)}`;
-    crowd.textContent = `${mansion.count(p)}匹`;
-    prev.setAttribute('aria-label', corridor ? '下の階へ' : '前の部屋へ');
-    next.setAttribute('aria-label', corridor ? '上の階へ' : '次の部屋へ');
+    date.textContent = `${dateText(w.day)}${L('目', '')}`;
+    total.textContent = L(`${w.cats.length}匹 / ${mansion.rooms}部屋`, `${many(w.cats.length, 'cat')} / ${many(mansion.rooms, 'room')}`);
+    place.textContent = corridor ? roomName(p) : `${roomName(p).replace('Room ', '')} ${term(themeOf(p))}`;
+    crowd.textContent = L(`${mansion.count(p)}匹`, many(mansion.count(p), 'cat'));
+    prev.setAttribute('aria-label', corridor ? L('下の階へ', 'Downstairs') : L('前の部屋へ', 'Previous room'));
+    next.setAttribute('aria-label', corridor ? L('上の階へ', 'Upstairs') : L('次の部屋へ', 'Next room'));
     prev.disabled = corridor ? floorOf(p) === 0 : p === 0;
     next.disabled = corridor ? floorOf(p) + 1 >= mansion.floors : p + 1 >= mansion.rooms;
-    canvas.setAttribute('aria-label', `${roomName(p)}。猫が${mansion.count(p)}匹います`);
+    canvas.setAttribute('aria-label', L(`${roomName(p)}。猫が${mansion.count(p)}匹います`, `${roomName(p)}, ${many(mansion.count(p), 'cat')}`));
   }
 
   // ---- 時間
@@ -176,8 +179,8 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
     onBirth: (mother, kittens) => {
       dirty = true;
       if (log) { log.births.push([mother, kittens]); return; }
-      const kinds = [...new Set(kittens.map((k) => categoryOf(phenotype(k.genotype))))].join('、');
-      news.textContent = `${catName(mother)}が${kittens.length}匹産みました(${kinds})`;
+      const kinds = [...new Set(kittens.map((k) => term(categoryOf(phenotype(k.genotype))).toLowerCase()))].join(L('、', ', '));
+      news.textContent = L(`${catName(mother)}が${kittens.length}匹産みました(${kinds})`, `${catName(mother)} had ${many(kittens.length, 'kitten')} (${kinds})`);
       news.onclick = () => select(mother.id, true);
     },
     onPair: () => { if (log) log.pairs++; },
@@ -226,10 +229,11 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
     save();
     if (operated) { operated = false; o.onOperate(); }
     const kittens = log.births.flatMap(([, k]) => k);
-    if (away > 60_000 && w.day < END_DAY && !o.quiet) openDialog('おかえりなさい', (close) => [
-      h('p', {}, `留守の間に${dateText(w.day - from)}(${w.day - from}日)たちました。${kittens.length ? `${log.births.length}匹の母猫から子猫が${kittens.length}匹生まれ、` : '子猫は生まれず、'}新しいカップルは${log.pairs}組です。`),
-      h('div', { className: 'cats' }, ...kittens.slice(-12).reverse().map((c) => catButton(w, c, (id) => { close(); select(id, true); }, categoryOf(phenotype(c.genotype))))),
-      ...(kittens.length > 12 ? [h('p', { className: 'note' }, `最近生まれた12匹を表示しています。`)] : []),
+    if (away > 60_000 && w.day < END_DAY && !o.quiet) openDialog(L('おかえりなさい', 'Welcome back'), (close) => [
+      h('p', {}, L(`留守の間に${dateText(w.day - from)}(${w.day - from}日)たちました。${kittens.length ? `${log.births.length}匹の母猫から子猫が${kittens.length}匹生まれ、` : '子猫は生まれず、'}新しいカップルは${log.pairs}組です。`,
+        `${dateText(w.day - from)} (${many(w.day - from, 'day')}) went by while you were away. ${kittens.length ? `${many(log.births.length, 'mother')} had ${many(kittens.length, 'kitten')}` : 'No kittens were born'}, and ${many(log.pairs, 'new pair')} formed.`)),
+      h('div', { className: 'cats' }, ...kittens.slice(-12).reverse().map((c) => catButton(w, c, (id) => { close(); select(id, true); }, term(categoryOf(phenotype(c.genotype)))))),
+      ...(kittens.length > 12 ? [h('p', { className: 'note' }, L('最近生まれた12匹を表示しています。', 'Showing the 12 youngest.'))] : []),
     ]);
     after();
   }
@@ -244,10 +248,10 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
     const ok = store(s);
     savedAt = Date.now();
     dirty = false;
-    const text = ok ? o.warning() : 'このブラウザに保存できません。閉じると続きが消えるため、ファイルに書き出してください。';
+    const text = ok ? o.warning() : L('このブラウザに保存できません。閉じると続きが消えるため、ファイルに書き出してください。', "This browser can't save your cats. Export them to a file, or they will be lost when you close the page.");
     banner.hidden = !text;
     // 同じ文のままなら作り直さない(押そうとしているボタンが入れ替わらないように)
-    if (text && banner.firstChild?.textContent !== text) banner.replaceChildren(text, button('書き出す', exportFile));
+    if (text && banner.firstChild?.textContent !== text) banner.replaceChildren(text, button(L('書き出す', 'Export'), exportFile));
   }
   function stop(): void { abort.abort(); clearInterval(timer); cancelAnimationFrame(raf); }
 
@@ -259,7 +263,7 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
     stop();
     o.onSleep();
     banner.hidden = false;
-    banner.replaceChildren('別のタブで続きが開かれたため、こちらは止まりました。', button('こちらで続ける', () => location.reload()));
+    banner.replaceChildren(L('別のタブで続きが開かれたため、こちらは止まりました。', 'Your cats were opened in another tab, so this one has stopped.'), button(L('こちらで続ける', 'Continue here'), () => location.reload()));
   }
   document.addEventListener('visibilitychange', () => { settleClock(); if (document.hidden) { save(); o.onLeave(); } }, { signal });
   addEventListener('pagehide', () => save(), { signal });
@@ -304,7 +308,7 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
     if (since > 10_000 || (dirty && since > 2000)) save();
   }, 250);
 
-  news.textContent = o.news ?? '猫を押すと、名前や家族がわかります';
+  news.textContent = o.news ?? L('猫を押すと、名前や家族がわかります', 'Press a cat to see its name and family');
   news.onclick = () => select(mansion.catsIn(scene.place)[0] ?? 0, true);
   tickStart = performance.now();
   const at = o.place ?? 0;

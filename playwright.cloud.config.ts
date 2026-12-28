@@ -8,6 +8,6 @@ export default defineConfig({
   workers: 1,
   // 起動したばかりのエミュレーターは、最初の返事に時間がかかる
   expect: { timeout: 20_000 },
-  use: { baseURL: 'http://localhost:4174' },
+  use: { baseURL: 'http://localhost:4174', locale: 'ja-JP' },
   webServer: { command: 'node_modules/.bin/vite build --mode cloud --outDir node_modules/.cloud && exec node_modules/.bin/vite preview --outDir node_modules/.cloud --port 4174 --strictPort', url: 'http://localhost:4174', reuseExistingServer: false },
 });

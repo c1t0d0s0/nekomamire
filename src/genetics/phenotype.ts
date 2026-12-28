@@ -1,3 +1,4 @@
+import { ja, L } from '../i18n';
 import { Rng } from '../rng';
 import { alleles, isMale, karyotype, orangeAlleles, randomGenotype } from './genotype';
 
@@ -71,19 +72,39 @@ export function categoryOf(l: Look): Category {
   return l.white ? '黒白' : '黒';
 }
 
-const PIGMENT_JA: Record<Pigment, string> = {
-  black: '黒', blue: 'グレー', chocolate: 'チョコ', lilac: 'ライラック', cinnamon: 'シナモン', fawn: 'フォーン',
+const PIGMENT_NAMES: Record<Pigment, string> = {
+  black: L('黒', 'black'), blue: L('グレー', 'gray'), chocolate: L('チョコ', 'chocolate'),
+  lilac: L('ライラック', 'lilac'), cinnamon: L('シナモン', 'cinnamon'), fawn: L('フォーン', 'fawn'),
 };
-export const TABBY_JA: Record<Tabby, string> = { ticked: 'ティックド', mackerel: 'マッカレル', classic: 'クラシック' };
+const TABBY_NAMES: Record<Tabby, string> = { ticked: L('ティックド', 'ticked'), mackerel: L('マッカレル', 'mackerel'), classic: L('クラシック', 'classic') };
 
 /** 詳しい毛色名 */
-export function coatName(l: Look): string {
+export const coatName = (l: Look): string => (ja ? japaneseName(l) : englishName(l));
+function englishName(l: Look): string {
+  if (l.dominantWhite) return 'White';
+  const shape = l.tabby === 'mackerel' ? '' : `(${TABBY_NAMES[l.tabby]})`;
+  const pigment = PIGMENT_NAMES[l.pigment];
+  const silver = l.silver && 'silver';
+  let words: (string | false)[];
+  if (l.point) {
+    const base = l.orange === 'full' ? (l.dilute ? 'cream' : 'flame') : l.pigment === 'black' ? 'seal' : l.pigment === 'blue' ? 'blue' : pigment;
+    words = [base, l.orange === 'mosaic' && 'tortie', l.agouti && l.orange !== 'full' && 'lynx', silver, 'point'];
+  } else if (l.orange === 'full') words = [silver, l.dilute ? 'cream' : 'orange', 'tabby', shape];
+  else if (l.orange === 'mosaic') {
+    const tone = l.pigment === 'black' ? '' : l.pigment === 'blue' ? 'dilute' : pigment;
+    words = [tone, silver, l.agouti && 'tabby', l.white ? 'calico' : 'tortoiseshell', shape];
+  } else if (l.agouti) words = [l.pigment !== 'black' ? pigment : !l.silver && 'brown', silver, 'tabby', shape];
+  else words = [pigment, l.silver && 'smoke'];
+  const name = [...words, ['', 'with some white', 'with lots of white'][l.white]].filter(Boolean).join(' ');
+  return name[0].toUpperCase() + name.slice(1);
+}
+function japaneseName(l: Look): string {
   if (l.dominantWhite) return '白';
   const white = ['', '+白少なめ', '+白多め'][l.white];
-  const shape = l.tabby === 'mackerel' ? '' : `(${TABBY_JA[l.tabby]})`;
+  const shape = l.tabby === 'mackerel' ? '' : `(${TABBY_NAMES[l.tabby]})`;
   if (l.point) {
     const base = l.orange === 'full' ? (l.dilute ? 'クリーム' : 'フレーム')
-      : (l.pigment === 'black' ? 'シール' : l.pigment === 'blue' ? 'ブルー' : PIGMENT_JA[l.pigment]);
+      : (l.pigment === 'black' ? 'シール' : l.pigment === 'blue' ? 'ブルー' : PIGMENT_NAMES[l.pigment]);
     const tortie = l.orange === 'mosaic' ? 'トーティ' : '';
     return `${base}${tortie}${l.agouti && l.orange !== 'full' ? 'リンクス' : ''}${l.silver ? 'シルバー' : ''}ポイント${white}`;
   }
@@ -94,10 +115,10 @@ export function coatName(l: Look): string {
     return `${tone}${silver}${l.agouti ? '縞' : ''}${l.white ? '三毛' : 'サビ'}${shape}${l.white ? ['', '(白少なめ)', '(白多め)'][l.white] : ''}`;
   }
   if (l.agouti) {
-    const base = l.pigment === 'black' ? (l.silver ? 'サバトラ' : 'キジトラ') : `${PIGMENT_JA[l.pigment]}${silver}トラ`;
+    const base = l.pigment === 'black' ? (l.silver ? 'サバトラ' : 'キジトラ') : `${PIGMENT_NAMES[l.pigment]}${silver}トラ`;
     return `${base}${shape}${white}`;
   }
-  return `${PIGMENT_JA[l.pigment]}${l.silver ? 'スモーク' : ''}${white}`;
+  return `${PIGMENT_NAMES[l.pigment]}${l.silver ? 'スモーク' : ''}${white}`;
 }
 
 export function canBreed(g: number): boolean { return karyotype(g) !== 'XXY'; }
@@ -123,6 +144,6 @@ export function genotypeText(g: number): string {
     `A: ${show('A', ['a', 'A'], [1, 0])}`, `B: ${show('B', ['B', 'b', 'bl'], [0, 1, 2])}`,
     `D: ${show('D', ['D', 'd'], [0, 1])}`, `Ti: ${show('Ti', ['+', 'Ti'], [1, 0])}`,
     `Mc: ${show('Mc', ['Mc', 'mc'], [0, 1])}`, `C: ${show('C', ['C', 'cs'], [0, 1])}`, `I: ${show('I', ['i', 'I'], [1, 0])}`,
-    `目1: ${show('Ia', ['p', 'P'], [1, 0])}`, `目2: ${show('Ib', ['p', 'P'], [1, 0])}`, `青い目: ${show('Eb', ['+', 'Eb'], [1, 0])}`, `肌: ${show('Sk', ['s', 'S'], [1, 0])}`,
+    `${L('目1', 'Eye1')}: ${show('Ia', ['p', 'P'], [1, 0])}`, `${L('目2', 'Eye2')}: ${show('Ib', ['p', 'P'], [1, 0])}`, `${L('青い目', 'Blue eyes')}: ${show('Eb', ['+', 'Eb'], [1, 0])}`, `${L('肌', 'Skin')}: ${show('Sk', ['s', 'S'], [1, 0])}`,
   ].join('  ');
 }

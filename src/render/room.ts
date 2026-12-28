@@ -1,3 +1,4 @@
+import { L } from '../i18n';
 import { Rng } from '../rng';
 import { floorOf, PER_FLOOR, roomName, themeOf, type Theme } from '../sim/mansion';
 import { Art, fade, tone, type Ctx, type Perch } from './art';
@@ -497,7 +498,7 @@ function stairs(a: Art, d: Door, to: number, up: boolean): void {
   a.path(`M${x} ${y}h${w}v${h}h${-w}Z`, null, '#a48f73', 1.2);
   const m = w < 70 ? 2 : 7;
   a.wood('#e9cd9f', x + m, y + 5, w - m * 2, 19, 5, false);
-  a.text(`${to}階へ${up ? '▲' : '▼'}`, x + w / 2, y + 19, 12, '#51382c');
+  a.text(`${L(`${to}階へ`, `Fl. ${to} `)}${up ? '▲' : '▼'}`, x + w / 2, y + 19, 12, '#51382c');
 }
 
 /** 動かない背景を描き、猫が乗れる場所を返す。大きさか季節が変わるまで使い回せる */
@@ -514,7 +515,7 @@ export function drawPlace(g: Ctx, s: Size, place: number, rooms: number, season:
     o.floor(fl);
     fl.light();
     o.furnish(a, s, fl, season, right, right > 700);
-    for (const d of doors) { door(a, d, '廊下へ', '#5f8f8a'); mat(a, d.x + d.w / 2, s.floor + 6); }
+    for (const d of doors) { door(a, d, L('廊下へ', 'Hallway'), '#5f8f8a'); mat(a, d.x + d.w / 2, s.floor + 6); }
   }
   // 画面の端をわずかに落として、奥行きを出す
   const v = g.createRadialGradient(s.w / 2, s.h * 0.48, Math.min(s.w, s.h) * 0.45, s.w / 2, s.h * 0.48, Math.hypot(s.w, s.h) * 0.56);

@@ -13,7 +13,7 @@ test.afterEach(async () => {
 /** 別の端末(記録もログインも分かれたブラウザ)を開く */
 async function device(browser: Browser, user: string): Promise<Page> {
   const { viewport, isMobile, hasTouch, deviceScaleFactor, baseURL } = test.info().project.use;
-  const context = await browser.newContext({ viewport, isMobile, hasTouch, deviceScaleFactor, baseURL: baseURL ?? 'http://localhost:4174' });
+  const context = await browser.newContext({ locale: 'ja-JP', viewport, isMobile, hasTouch, deviceScaleFactor, baseURL: baseURL ?? 'http://localhost:4174' });
   opened.push(context);
   await context.addInitScript((u) => { (window as { testUser?: string }).testUser = u; }, user);
   const page = await context.newPage();

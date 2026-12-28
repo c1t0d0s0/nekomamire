@@ -1,3 +1,4 @@
+import { L } from '../i18n';
 import { addTraits } from '../genetics/genotype';
 import { Rng } from '../rng';
 import { NONE, type Cat, type World } from '../sim/world';
@@ -26,10 +27,10 @@ export function serialize(w: World): string {
 export function deserialize(text: string): World {
   const d = JSON.parse(text);
   const genes = GENE_WIDTH[d?.version];
-  if (!genes) throw new Error('対応していない保存データの版です');
+  if (!genes) throw new Error(L('対応していない保存データの版です', "This version of the save data isn't supported"));
   const WIDTH = genes + 20;
   if (typeof d.cats !== 'string' || d.cats.length % WIDTH || !Number.isInteger(d.day) || !Number.isInteger(d.rng)) {
-    throw new Error('保存データが壊れています');
+    throw new Error(L('保存データが壊れています', 'The save data is damaged'));
   }
   const total = d.cats.length / WIDTH;
   const cats: Cat[] = [];
@@ -39,7 +40,7 @@ export function deserialize(text: string): World {
       let n = 0;
       for (let i = 0; i < width; i++) {
         const v = VALUE.get(d.cats[p++]);
-        if (v === undefined) throw new Error('保存データが壊れています');
+        if (v === undefined) throw new Error(L('保存データが壊れています', 'The save data is damaged'));
         n = n * 64 + v;
       }
       return n;
@@ -48,7 +49,7 @@ export function deserialize(text: string): World {
       id, genotype: get(genes), seed: get(4), birth: get(3) - BIRTH_OFFSET,
       mother: get(3) - 1, father: get(3) - 1, mate: get(3) - 1, due: get(3) - 1, neutered: get(1) === 1,
     };
-    if (c.mother >= id || c.father >= id || c.mate >= total || (c.due !== NONE && c.mate === NONE)) throw new Error('保存データが壊れています');
+    if (c.mother >= id || c.father >= id || c.mate >= total || (c.due !== NONE && c.mate === NONE)) throw new Error(L('保存データが壊れています', 'The save data is damaged'));
     // 親は必ず先に並んでいるので、順に補えば親子のつじつまが合う
     if (d.version === 1) c.genotype = addTraits(c.genotype, new Rng(c.seed ^ 0x6e7e5), cats[c.mother]?.genotype, cats[c.father]?.genotype);
     cats.push(c);

@@ -1,3 +1,4 @@
+import { L } from '../i18n';
 import { positionOf, remainingText, speedAt, speedText } from '../sim/clock';
 import { h } from './dom';
 
@@ -16,7 +17,7 @@ export function speedControl(onInput: (speed: number) => void, onChange: () => v
   };
   range.onchange = onChange;
   return {
-    element: h('div', { className: 'speed' }, h('label', { htmlFor: 'speed' }, '時間の速さ'), label, range, left),
+    element: h('div', { className: 'speed' }, h('label', { htmlFor: 'speed' }, L('時間の速さ', 'Speed of time')), label, range, left),
     show(speed, day, disabled = false) {
       const text = speedText(speed);
       range.value = String(positionOf(speed));

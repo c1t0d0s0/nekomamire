@@ -1,3 +1,4 @@
+import { L, term } from '../i18n';
 import { genotypeText, categoryOf, coatName, phenotype } from '../genetics/phenotype';
 import { isMale, karyotype } from '../genetics/genotype';
 import { drawCat, type PoseId } from '../render/poses';
@@ -10,7 +11,7 @@ import { ageDays, NONE, type Cat, type World } from '../sim/world';
 import { h } from './dom';
 
 export const catName = (c: Cat): string => nameOf(c.seed);
-export const sexText = (c: Cat): string => (isMale(c.genotype) ? 'オス' : 'メス');
+export const sexText = (c: Cat): string => term(isMale(c.genotype) ? 'オス' : 'メス');
 export const childrenOf = (w: World, id: number): Cat[] => w.cats.filter((c) => c.mother === id || c.father === id);
 
 /** 動かない小さな絵 */
@@ -41,10 +42,10 @@ export function catList(w: World, cats: Cat[], on: (id: number) => void): HTMLEl
   const more = h('button', { type: 'button' });
   let shown = 0;
   const grow = () => {
-    box.append(...cats.slice(shown, shown + 48).map((c) => catButton(w, c, on, `${categoryOf(phenotype(c.genotype))} ${ageText(ageDays(w, c))}`)));
+    box.append(...cats.slice(shown, shown + 48).map((c) => catButton(w, c, on, `${term(categoryOf(phenotype(c.genotype)))} ${ageText(ageDays(w, c))}`)));
     shown = Math.min(cats.length, shown + 48);
     more.hidden = shown >= cats.length;
-    more.textContent = `続きを表示(残り${cats.length - shown}匹)`;
+    more.textContent = L(`続きを表示(残り${cats.length - shown}匹)`, `Show more (${cats.length - shown} left)`);
   };
   more.onclick = grow;
   grow();
@@ -52,11 +53,12 @@ export function catList(w: World, cats: Cat[], on: (id: number) => void): HTMLEl
 }
 
 function status(w: World, c: Cat): string {
-  if (karyotype(c.genotype) === 'XXY') return '生まれつき繁殖しない(XXY)';
-  if (c.neutered) return isMale(c.genotype) ? '去勢済み' : '避妊済み';
-  if (c.due !== NONE) return '妊娠中';
+  if (karyotype(c.genotype) === 'XXY') return L('生まれつき繁殖しない(XXY)', 'Sterile from birth (XXY)');
+  if (c.neutered) return isMale(c.genotype) ? L('去勢済み', 'Neutered') : L('避妊済み', 'Spayed');
+  if (c.due !== NONE) return L('妊娠中', 'Pregnant');
   const days = ageDays(w, c);
-  return days < 365 ? '子猫(繁殖は1歳から)' : days >= 12 * 365 ? '高齢のため繁殖しない' : '未避妊・未去勢'.split('・')[isMale(c.genotype) ? 1 : 0];
+  return days < 365 ? L('子猫(繁殖は1歳から)', 'Kitten (can breed from age 1)') : days >= 12 * 365 ? L('高齢のため繁殖しない', 'Too old to breed')
+    : isMale(c.genotype) ? L('未去勢', 'Not neutered') : L('未避妊', 'Not spayed');
 }
 
 export function catDetails(w: World, c: Cat, on: (id: number) => void): HTMLElement {
@@ -76,9 +78,9 @@ export function catDetails(w: World, c: Cat, on: (id: number) => void): HTMLElem
   }), text);
   return h('div', {}, h('div', { className: 'who' }, catPortrait(w, c, 112, 104),
     h('div', {}, h('h2', {}, catName(c)), h('p', {}, `No.${c.id + 1}`), h('p', {}, `${sexText(c)} ${ageText(ageDays(w, c))}`), h('p', {}, coatName(phenotype(c.genotype))))),
-  h('dl', {}, ...row('目の色', color(one === two ? EYE_NAMES[one] : `${EYE_NAMES[one]}と${EYE_NAMES[two]}(オッドアイ)`, EYES[one][0], EYES[two][0])),
-    ...row('鼻', color(skin.noseName, skin.nose)), ...row('肉球', color(skin.padName, ...skin.pads.flat())),
-    ...(marking === 'none' ? [] : row('白の入り方', MARKING_NAMES[marking])), ...row('避妊・去勢', status(w, c)), ...row('両親', relatives([c.mother, c.father], '最初の猫なので不明')),
-    ...row('カップル', relatives([c.mate], 'まだいない')), ...row('子', relatives(childrenOf(w, c.id).map((x) => x.id), 'いない')),
-    ...row('遺伝子型', h('span', { className: 'genes' }, genotypeText(c.genotype)))));
+  h('dl', {}, ...row(L('目の色', 'Eyes'), color(one === two ? EYE_NAMES[one] : L(`${EYE_NAMES[one]}と${EYE_NAMES[two]}(オッドアイ)`, `${EYE_NAMES[one]} and ${EYE_NAMES[two].toLowerCase()} (odd eyes)`), EYES[one][0], EYES[two][0])),
+    ...row(L('鼻', 'Nose'), color(skin.noseName, skin.nose)), ...row(L('肉球', 'Paw pads'), color(skin.padName, ...skin.pads.flat())),
+    ...(marking === 'none' ? [] : row(L('白の入り方', 'White pattern'), MARKING_NAMES[marking])), ...row(L('避妊・去勢', 'Spayed or neutered'), status(w, c)), ...row(L('両親', 'Parents'), relatives([c.mother, c.father], L('最初の猫なので不明', 'Unknown (one of the first cats)'))),
+    ...row(L('カップル', 'Partner'), relatives([c.mate], L('まだいない', 'None yet'))), ...row(L('子', 'Kittens'), relatives(childrenOf(w, c.id).map((x) => x.id), L('いない', 'None'))),
+    ...row(L('遺伝子型', 'Genotype'), h('span', { className: 'genes' }, genotypeText(c.genotype)))));
 }

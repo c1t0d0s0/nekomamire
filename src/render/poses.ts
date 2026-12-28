@@ -1,16 +1,18 @@
+import { L } from '../i18n';
 import { drawBody, line, type AgeClass, type Ctx, type Face } from './body';
 import { HEAD_H, mix, place, type Bones, type Coat } from './bones';
 import type { Layout, Skin } from './skin';
 
+export type PoseKind = '動き' | '遊び' | '寝姿' | 'くつろぎ';
 export type { AgeClass };
 const { sin, cos, PI, abs, max, min } = Math;
 const TAU = PI * 2;
 
 export interface Age { name: string; scale: number; head: number }
 export const AGES: Record<AgeClass, Age> = {
-  kitten: { name: '子猫', scale: 0.62, head: 0.94 },
-  adult: { name: '成猫', scale: 1, head: 0.77 },
-  senior: { name: '高齢猫', scale: 0.98, head: 0.77 },
+  kitten: { name: L('子猫', 'Kitten'), scale: 0.62, head: 0.94 },
+  adult: { name: L('成猫', 'Adult'), scale: 1, head: 0.77 },
+  senior: { name: L('高齢猫', 'Senior'), scale: 0.98, head: 0.77 },
 };
 
 const frac = (v: number) => v - Math.floor(v);
@@ -217,7 +219,7 @@ const ballAt = (t: number) => { const k = frac(t / 1.7); return 55 + sin(k * PI)
 type Prop = (g: Ctx, t: number, flip: boolean) => void;
 export interface Pose {
   name: string;
-  kind: '動き' | '遊び' | '寝姿' | 'くつろぎ';
+  kind: PoseKind;
   /** yaw は体の向き。歩く・走るだけが使う */
   at(t: number, yaw?: number): Still;
   /** 2 匹で行う仕草の、相手側 */
@@ -228,13 +230,13 @@ export interface Pose {
 }
 
 const poses = {
-  walk: { name: '歩く', kind: '動き', at: walking },
-  run: { name: '走る', kind: '動き', at: running },
-  walkFront: { name: '手前へ歩く', kind: '動き', at: (t) => walking(t, PI / 2) },
-  walkBack: { name: '奥へ歩く', kind: '動き', at: (t) => walking(t, -PI / 2) },
-  leap: { name: '飛び乗る', kind: '動き', at: leaping },
+  walk: { name: L('歩く', 'Walking'), kind: '動き', at: walking },
+  run: { name: L('走る', 'Running'), kind: '動き', at: running },
+  walkFront: { name: L('手前へ歩く', 'Walking toward you'), kind: '動き', at: (t) => walking(t, PI / 2) },
+  walkBack: { name: L('奥へ歩く', 'Walking away'), kind: '動き', at: (t) => walking(t, -PI / 2) },
+  leap: { name: L('飛び乗る', 'Leaping up'), kind: '動き', at: leaping },
   bump: {
-    name: 'ぶつかる', kind: '動き', at: bumping,
+    name: L('ぶつかる', 'Bumping'), kind: '動き', at: bumping,
     front(g, t) {
       const k = frac(t / BUMP_TIME) / 0.55;
       if (k >= 1) return;
@@ -248,10 +250,10 @@ const poses = {
       }
     },
   },
-  jump: { name: 'ジャンプ', kind: '動き', at: jumping },
-  sit: { name: '座る', kind: 'くつろぎ', at: (t) => sitting(t, { head: [sin(t * 0.7) * 1.2, 0, sin(t * 0.7) * 0.06], face: { look: [sin(t * 0.7) * 2, 0] } }) },
+  jump: { name: L('ジャンプ', 'Jumping'), kind: '動き', at: jumping },
+  sit: { name: L('座る', 'Sitting'), kind: 'くつろぎ', at: (t) => sitting(t, { head: [sin(t * 0.7) * 1.2, 0, sin(t * 0.7) * 0.06], face: { look: [sin(t * 0.7) * 2, 0] } }) },
   loaf: {
-    name: '香箱座り', kind: 'くつろぎ',
+    name: L('香箱座り', 'Loaf'), kind: 'くつろぎ',
     at(t) {
       const b = sin(t * 1.8) * 0.5;
       return {
@@ -262,14 +264,14 @@ const poses = {
     },
   },
   groom: {
-    name: '毛づくろい', kind: 'くつろぎ',
+    name: L('毛づくろい', 'Grooming'), kind: 'くつろぎ',
     at(t) {
       const k = sin(t * 5.5);
       return sitting(t, { head: [3, 3 + k * 1.6, 0.13 + k * 0.05], right: [8 + k * 0.6, -34.5 - k * 2, 1, 8, -34.5], face: { eyes: 'closed', mouth: 'tongue' }, tail: 0.6 });
     },
   },
   stretch: {
-    name: '伸び', kind: 'くつろぎ',
+    name: L('伸び', 'Stretching'), kind: 'くつろぎ',
     at(t) {
       const k = 0.5 - 0.5 * cos(t * 1.5);
       return {
@@ -281,7 +283,7 @@ const poses = {
     },
   },
   scratch: {
-    name: '爪とぎ', kind: '遊び',
+    name: L('爪とぎ', 'Scratching'), kind: '遊び',
     back(g) {
       shape(g, '#b98d5e', 'M18 0h34v-6H18Z');
       shape(g, '#dfc08f', 'M28 -5h14v-84H28Z');
@@ -299,7 +301,7 @@ const poses = {
     },
   },
   wand: {
-    name: '猫じゃらし', kind: '遊び',
+    name: L('猫じゃらし', 'Wand toy'), kind: '遊び',
     at(t) {
       const a = sin(t * 3.4);
       const [x, y] = toy(t - 0.12); // 少し遅れて追いかける
@@ -322,7 +324,7 @@ const poses = {
     },
   },
   ball: {
-    name: 'ボール遊び', kind: '遊び',
+    name: L('ボール遊び', 'Playing with a ball'), kind: '遊び',
     at(t) {
       const k = frac(t / 1.7);
       const hit = k < 0.2 ? sin((k / 0.2) * PI) - 0.35 * (1 - ramp(0, 0.12, k)) : k > 0.86 ? -ramp(0.86, 1, k) * 0.35 : 0;
@@ -341,7 +343,7 @@ const poses = {
     },
   },
   wrestle: {
-    name: 'じゃれ合い', kind: '遊び', duo: true,
+    name: L('じゃれ合い', 'Play fighting'), kind: '遊び', duo: true,
     at(t) {
       const k = sin(t * 6);
       const q = sin(t * 6 + 1.6);
@@ -364,7 +366,7 @@ const poses = {
     },
   },
   cuddle: {
-    name: '寄り添い', kind: 'くつろぎ', duo: true,
+    name: L('寄り添い', 'Snuggling'), kind: 'くつろぎ', duo: true,
     at: (t) => nestle(t, -1),
     other: (t) => nestle(t, 1),
     front(g, t) {
@@ -374,7 +376,7 @@ const poses = {
     },
   },
   ammonite: {
-    name: 'アンモナイト', kind: '寝姿',
+    name: L('アンモナイト', 'Curled up'), kind: '寝姿',
     at(t) {
       const b = sin(t * 1.5) * 0.7;
       return {
@@ -386,7 +388,7 @@ const poses = {
     front: zzz(34, -50),
   },
   gomen: {
-    name: 'ごめん寝', kind: '寝姿',
+    name: L('ごめん寝', 'Face down'), kind: '寝姿',
     at(t) {
       const b = sin(t * 1.5) * 0.7;
       return {
@@ -399,7 +401,7 @@ const poses = {
     front: zzz(40, -50),
   },
   hesoten: {
-    name: 'へそ天', kind: '寝姿',
+    name: L('へそ天', 'Belly up'), kind: '寝姿',
     at(t) {
       const b = sin(t * 1.5);
       const paw = max(0, sin(t * 0.8)) * sin(t * 9) * 1.5;
@@ -413,7 +415,7 @@ const poses = {
     front: zzz(48, -64),
   },
   side: {
-    name: '横向き寝', kind: '寝姿',
+    name: L('横向き寝', 'On its side'), kind: '寝姿',
     at(t) {
       const b = sin(t * 1.5) * 0.6;
       const flick = max(0, sin(t * 0.9)) ** 4 * 6;
@@ -427,7 +429,7 @@ const poses = {
     front: zzz(44, -54),
   },
   box: {
-    name: '箱の中', kind: '寝姿',
+    name: L('箱の中', 'In a box'), kind: '寝姿',
     back: (g) => shape(g, '#a97a4b', 'M-34 -32h68v14h-68Z'),
     at(t) {
       const k = sin(t * 0.6);

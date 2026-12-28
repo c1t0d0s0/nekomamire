@@ -1,84 +1,102 @@
-# 猫まみれ
+# Nekomamire
 
-猫の毛色と家族の20年を見届けるシミュレータです。最初の猫の性別と毛色を決めると、猫マンションで暮らしながら、遺伝の決まりどおりの子猫が生まれていきます。PCでもスマホの縦画面でも遊べます。
+English | [日本語](README.ja.md)
 
-## 遊び方
+![Cats relaxing in the living room](docs/screenshots/room.en.webp)
 
-1. 最初の猫を選びます。3組以上がおすすめです。
-2. 時間の速さを決めます。1か月 = 1日(20年で約240日)から、1年 = 1分(20年で約20分)まで選べ、はじめたあともメニューから変えられます。
-3. 「この猫たちではじめる」を押します。
-4. 20年たつと、毛色・性別・年齢ごとの数、割合の移り変わり、珍しい猫、家系図を見られます。
+Nekomamire ("covered in cats") is a simulator that follows the coats and families of cats for 20 years. Choose the sex and coat of your first cats, and they settle into the cat apartments, where kittens are born according to real genetics. It works on a computer and on a phone held upright.
 
-- 部屋の移動は、左右のスワイプ、矢印、ドア、館内図からできます。
-- 猫はソファ、キャットタワー、壁の足場、ベッドなどにも乗ります。高齢猫は低い場所だけ、生後2か月までの子猫は床で過ごします。
-- 部屋と廊下はドアで、階と階は階段で行き来します。
-- 歩く猫はほかの猫をよけて通ります。走っている猫は、ときどきぶつかって驚きます。
-- 猫を押すと、名前、遺伝子型、両親や子がわかります。「追いかける」を押すと、部屋を移っても見続けられます。
-- 家系図は、選んだ猫を中心に、先祖を上、子孫を下に並べたツリーです。猫を押すとその猫が中心になり、枝は「子○匹」で開け閉めできます。
-- 続きはブラウザの localStorage に自動で保存されます。閉じている間も、選んだ速さで時間が進みます(一時停止中は進みません)。
-- メニューから、記録をファイルに書き出したり読み込んだりできます。
-- 「Googleでログイン」すると、同じアカウントのほかの端末でも同じ猫たちを見られます。速さの変更、一時停止、やり直しはどの端末からでもでき、ほかの端末には最長30秒ほどで届きます。ログインしなくても遊べます。
+<table>
+  <tr>
+    <td><img src="docs/screenshots/setup.en.webp" alt="Choosing the first cats"></td>
+    <td><img src="docs/screenshots/tree.en.webp" alt="Family tree with a picture of each cat"></td>
+    <td rowspan="2" width="27%"><img src="docs/screenshots/phone.en.webp" alt="Playing on a phone"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/stats.en.webp" alt="Stats by coat, sex and age"></td>
+    <td>Top left: choosing your first cats<br>Top right: family tree<br>Bottom left: stats<br>Far right: on a phone</td>
+  </tr>
+</table>
 
-## 猫の決まり
+The game appears in Japanese if your browser is set to Japanese, and in English otherwise.
 
-- 全員が20年間生き続けます。数に上限はなく、20匹ごとに部屋が増えます。
-- 繁殖は1歳から12歳の誕生日の前日まで、オスもメスも生涯に1回です。その後は避妊・去勢します。
-- カップルになるのは、4親等以上離れた相手だけです(いとこは4親等なので可)。
-- 1回の出産は1〜6匹、平均3.5匹です。
-- 性別は1:1です。毛色は次の9つの遺伝子で決まります。
+## How to play
 
-  - O:オレンジ。X染色体上にあり、オスは母猫からだけ受け継ぐ
-  - KIT:優性の白、白斑、白なし
-  - A:縞の有無
-  - B:黒、チョコ、シナモン
-  - D:色の淡さ
-  - Ti:ティックド
-  - Mc:マッカレルとクラシック
-  - C:ポイント
-  - I:シルバー
+1. Choose your first cats. Three or more pairs are recommended.
+2. Set the speed of time, from 1 month = 1 day (20 years take about 240 days) to 1 year = 1 minute (20 years take about 20 minutes). You can change it later from the menu.
+3. Press "Start with these cats".
+4. After 20 years, you can see the number of cats by coat, sex and age, how the coats changed, rare cats, and family trees.
 
-- 目の色と肌の色も遺伝します。実際には多くの遺伝子が関わるので、次の4つに簡略化しています。記号はこのゲームだけのものです。
+- Move between rooms by swiping, with the arrows, through the doors, or from the floor map.
+- Cats climb onto sofas, cat towers, wall shelves, beds and more. Senior cats use only low places, and kittens up to two months old stay on the floor.
+- Doors connect the rooms to the hallway, and stairs connect the floors.
+- Walking cats go around other cats. Running cats sometimes bump into another cat and get a surprise.
+- Press a cat to see its name, genotype, parents and kittens. Press "Follow" to keep watching it as it moves between rooms.
+- The family tree shows ancestors above the selected cat and descendants below. Press a cat to put it at the center, and press "3 kittens" or similar to open or close a branch.
+- Your cats are saved in the browser's localStorage automatically. Time keeps passing at the speed you chose while the page is closed, unless you paused it.
+- You can export your cats to a file and open it again from the menu.
+- If you sign in with Google, you can see the same cats on other devices that use the same account. You can change the speed, pause or start over from any of them, and the others catch up within about 30 seconds. You can also play without signing in.
 
-  - 目1、目2:虹彩の色の濃さ。P の数が増えるにつれて緑、ヘーゼル、金、こはく、銅になる
-  - Eb:毛色に関係なく目を青くする優性の遺伝子。ごくまれ
-  - 肌:鼻、耳の内側、肉球の濃さ。色そのものは毛色の遺伝子で決まる(黒猫は黒っぽく、茶トラや白い足はピンク)
+## Rules for the cats
 
-- オッドアイは、全身が白い猫、白斑の多い猫、Eb を持つ猫にまれに現れます。なりやすさは遺伝し、実際になるかは1匹ごとに決まります。割合はおおまかな値です(`src/render/skin.ts` の `eyesOf`)。
-- 白斑のある猫の柄(靴下、ブチなど)は、遺伝子型ではなく1匹ごとの個体差として決まります。出る割合はおおまかな値です(`src/render/skin.ts` の `MARKINGS`)。
-- オスの三毛は、XXYとしてごくまれに生まれます。
-- 最初の猫が隠し持つ遺伝子は、おおまかな頻度の概数から決めています(`src/genetics/genotype.ts` の `FREQ`)。
+- Every cat lives through the whole 20 years. There is no limit on the number of cats, and a room is added for every 20.
+- Cats can breed from age 1 until the day before they turn 12, and each female and male breeds only once in its life. After that, the cat is spayed or neutered.
+- Partners must be at least four degrees of kinship apart. First cousins are exactly four degrees apart, so they are allowed.
+- A litter has 1 to 6 kittens, 3.5 on average.
+- Males and females are equally likely. Nine genes decide the coat:
 
-## 開発
+  - O: orange. On the X chromosome, so males inherit it only from their mother
+  - KIT: dominant white, white spotting, or no white
+  - A: stripes or no stripes
+  - B: black, chocolate or cinnamon
+  - D: dilution, which makes the color paler
+  - Ti: ticked
+  - Mc: mackerel or classic
+  - C: pointed
+  - I: silver
+
+- Eye color and skin color are inherited too. Many genes are involved in real cats, so the game simplifies them to these four. The symbols are used only in this game.
+
+  - Eye1 and Eye2: how dark the iris is. As the number of P copies rises, the eyes go from green to hazel, gold, amber and copper
+  - Eb: a dominant gene that turns the eyes blue whatever the coat color. Very rare
+  - Skin: how dark the nose, inner ears and paw pads are. The color itself comes from the coat genes (blackish on black cats, pink on orange cats and white feet)
+
+- Odd eyes appear now and then in all-white cats, cats with a lot of white, and cats with Eb. The tendency is inherited, and whether it shows is decided for each cat. The odds are rough estimates (`eyesOf` in `src/render/skin.ts`).
+- The pattern of a cat with white spotting, such as socks or patches, is an individual trait and not part of the genotype. The odds are rough estimates (`MARKINGS` in `src/render/skin.ts`).
+- Male calicos are born very rarely, as XXY.
+- The hidden genes of the first cats are drawn from rough frequency estimates (`FREQ` in `src/genetics/genotype.ts`).
+
+## Development
 
 ```sh
 npm install
-npm run dev        # 開発サーバー
-npm test           # 遺伝・繁殖・部屋・保存のテスト
-npm run test:e2e   # PC とスマホ縦画面での表示と操作のテスト
-npm run test:cloud # ログインと端末をまたいだ保存のテスト(Firebase エミュレーターを使う。Java 21 以上が必要)
-npm run build      # dist/ に静的ファイルを出力
+npm run dev        # development server
+npm test           # tests for genetics, breeding, rooms and saving
+npm run test:e2e   # display and interaction tests on desktop and phone screens
+npm run test:cloud # sign-in and cross-device saving tests (uses the Firebase emulators, needs Java 21 or later)
+npm run build      # writes static files to dist/
 ```
 
-表示テストを初めて動かすときは、先に `npx playwright install chromium` を実行してください。
+Before running the display tests for the first time, run `npx playwright install chromium`.
 
 ### Google Tag Manager
 
-プロジェクト直下に `config.js` を置き、次のように ID を書くと、`npm run dev` と `npm run build` のページに Google Tag Manager のタグが入ります。`config.js` がないときや ID を読み取れないときは、タグは入りません。`config.js` は git の管理外です。
+Put a `config.js` in the project root with your ID as shown below, and the pages from `npm run dev` and `npm run build` will include the Google Tag Manager tag. If there is no `config.js`, or the ID can't be read, no tag is added. Git ignores `config.js`.
 
 ```js
 const GTM_ID = 'GTM-XXXXXXX';
 ```
 
-環境変数 `GTM_ID` に値があれば、`config.js` より優先します。
+If the environment variable `GTM_ID` has a value, it takes priority over `config.js`.
 
-### Google ログインと端末をまたいだ保存(Firebase)
+### Google sign-in and saving across devices (Firebase)
 
-設定がなければ、ログインのボタンは出ず、記録はブラウザの中だけに保存されます。使うときは、次の準備をします。
+Without this setup, the sign-in button doesn't appear and cats are saved only in the browser. To use it:
 
-1. [Firebase コンソール](https://console.firebase.google.com/)でプロジェクトを作り、ウェブアプリを1つ登録します。
-2. Authentication で Google ログインを有効にし、「設定」の承認済みドメインに公開先のドメインを足します。
-3. Firestore Database を本番環境モードで作ります。場所はあとから変えられません(東京は `asia-northeast1`)。
-4. ウェブアプリの設定値を `config.js` に書きます。GitHub Pages で使うには、同じ名前と値をリポジトリの Variables にも登録します。
+1. Create a project in the [Firebase console](https://console.firebase.google.com/) and register one web app.
+2. In Authentication, enable Google sign-in, and add the domain of your site to the authorized domains under Settings.
+3. Create a Firestore Database in production mode. Its location can't be changed later (Tokyo is `asia-northeast1`).
+4. Write the web app's settings in `config.js`. For GitHub Pages, also add the same names and values to the repository's Variables.
 
    ```js
    const FIREBASE_API_KEY = '…';      // apiKey
@@ -87,27 +105,31 @@ const GTM_ID = 'GTM-XXXXXXX';
    const FIREBASE_APP_ID = '…';       // appId
    ```
 
-5. 記録を本人だけが読み書きできるようにする `firestore.rules` を公開します。公開するまでは、クラウドに保存できません。
+5. Deploy `firestore.rules`, which lets only the owner read and write a save. Nothing can be saved to the cloud until you do.
 
    ```sh
    npx firebase-tools@latest login
-   npm run deploy:rules -- --project プロジェクトID
+   npm run deploy:rules -- --project YOUR_PROJECT_ID
    ```
 
-環境変数に同じ名前の値が1つでもあれば、`config.js` ではなく環境変数を使います。4つのうち一部しかないときは、ビルドがエラーになります。
+If any of these names has a value in the environment variables, the environment variables are used instead of `config.js`. If only some of the four are set, the build fails with an error.
 
-- 記録は Firestore の `saves/{uid}` に、1人1文書で保存します。名前やメールアドレスは保存しません。
-- 猫の成長と繁殖は記録から決まるので、時間が進むだけなら端末どうしは食い違いません。操作したときだけ、ほかの端末の記録を差し替えます(`src/cloud/sync.ts`)。
-- 1文書の上限は1MiBで、約4万匹まで保存できます。超えたら知らせて、ブラウザ内の保存だけを続けます。
+- Each person has one document in Firestore, `saves/{uid}`. Names and email addresses are not saved.
+- Growth and breeding are determined by the save itself, so devices stay in agreement as time passes. The save on other devices is replaced only when someone does something (`src/cloud/sync.ts`).
+- A document can hold up to 1 MiB, or about 40,000 cats. Beyond that, the game tells you and keeps saving only in the browser.
 
-### GitHub Pages への公開
+### Publishing to GitHub Pages
 
-`main` に push すると、`.github/workflows/deploy.yml` がテストとビルドをして GitHub Pages に公開します。
+When you push to `main`, `.github/workflows/deploy.yml` runs the tests, builds the site and publishes it to GitHub Pages.
 
-- リポジトリの Settings → Pages で、Source を「GitHub Actions」にしておきます。
-- Settings → Secrets and variables → Actions → Variables に `GTM_ID` を登録しておくと、Google Tag Manager のタグが入ります。登録がなければ入りません。
-- 同じ場所に `FIREBASE_API_KEY`、`FIREBASE_AUTH_DOMAIN`、`FIREBASE_PROJECT_ID`、`FIREBASE_APP_ID` を登録しておくと、Google ログインを使えます。
+- In the repository, set Settings → Pages → Source to "GitHub Actions".
+- To include the Google Tag Manager tag, add `GTM_ID` under Settings → Secrets and variables → Actions → Variables. Without it, no tag is added.
+- To use Google sign-in, add `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID` and `FIREBASE_APP_ID` in the same place.
 
-### デザイン確認画面
+### Display language
 
-URL に `?debug` を付けると、すべての毛色、仕草、部屋(季節ごと)を確認できるデザイン確認画面が開きます。
+`index.html` picks the language from the browser settings. Text on the screen is written where it is used, in both languages, as `L('日本語', 'English')` (`src/i18n.ts`). In English, the cats' names are romanized.
+
+### Design check page
+
+Add `?debug` to the URL to open a page that shows every coat, pose and room (in each season).

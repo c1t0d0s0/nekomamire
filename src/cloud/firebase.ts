@@ -1,3 +1,4 @@
+import { L } from '../i18n';
 // Firebase を使うのはこのファイルだけ。ログインに関わるときに、あとから読み込む
 import { initializeApp } from 'firebase/app';
 import {
@@ -42,9 +43,9 @@ export function connect(config: FirebaseConfig): Account {
       try { await signInWithPopup(auth, new GoogleAuthProvider()); return true; } catch (e) {
         const code = (e as { code?: string }).code;
         if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request' || code === 'auth/user-cancelled') return false;
-        throw new Error(code === 'auth/popup-blocked' ? 'ログインの窓がブラウザに止められました。ポップアップを許可して、もう一度押してください。'
-          : code === 'auth/network-request-failed' ? 'つながりませんでした。通信を確かめて、もう一度押してください。'
-            : code === 'auth/unauthorized-domain' ? 'このサイトは、Firebase の承認済みドメインに入っていません。' : `ログインできませんでした(${code ?? '原因不明'})。`);
+        throw new Error(code === 'auth/popup-blocked' ? L('ログインの窓がブラウザに止められました。ポップアップを許可して、もう一度押してください。', 'Your browser blocked the sign-in window. Allow pop-ups and try again.')
+          : code === 'auth/network-request-failed' ? L('つながりませんでした。通信を確かめて、もう一度押してください。', "Couldn't connect. Check your connection and try again.")
+            : code === 'auth/unauthorized-domain' ? L('このサイトは、Firebase の承認済みドメインに入っていません。', "This site isn't on the list of authorized domains in Firebase.") : L(`ログインできませんでした(${code ?? '原因不明'})。`, `Couldn't sign in (${code ?? 'unknown reason'}).`));
       }
     },
     signOut: () => signOut(auth),

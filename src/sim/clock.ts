@@ -1,3 +1,4 @@
+import { L, many } from '../i18n';
 import { END_DAY, YEAR } from './world';
 
 const MONTH = YEAR / 12;
@@ -11,27 +12,33 @@ export const speedAt = (p: number): number => clampSpeed(SLOWEST * (FASTEST / SL
 export const positionOf = (s: number): number => Math.log(clampSpeed(s) / SLOWEST) / Math.log(FASTEST / SLOWEST);
 
 function span(sec: number): string {
-  if (sec < 90) return `${Math.round(sec)}秒`;
-  if (sec < 5400) return `${Math.round(sec / 60)}分`;
-  if (sec < 129600) return `${+(sec / 3600).toFixed(1)}時間`;
-  return `${+(sec / 86400).toFixed(1)}日`;
+  if (sec < 90) return L(`${Math.round(sec)}秒`, `${Math.round(sec)} sec`);
+  if (sec < 5400) return L(`${Math.round(sec / 60)}分`, `${Math.round(sec / 60)} min`);
+  if (sec < 129600) return L(`${+(sec / 3600).toFixed(1)}時間`, many(+(sec / 3600).toFixed(1), 'hour'));
+  return L(`${+(sec / 86400).toFixed(1)}日`, many(+(sec / 86400).toFixed(1), 'day'));
 }
 export function speedText(s: number): string {
   const month = MONTH / s;
-  return month >= 60 ? `1か月 = ${Math.abs(month - 86400) < 60 ? '1日' : span(month)}` : `1年 = ${month * 12 < 61 ? '1分' : span(month * 12)}`;
+  return month >= 60 ? `${L('1か月', '1 month')} = ${Math.abs(month - 86400) < 60 ? L('1日', '1 day') : span(month)}`
+    : `${L('1年', '1 year')} = ${month * 12 < 61 ? L('1分', '1 min') : span(month * 12)}`;
 }
-export const remainingText = (day: number, s: number): string => (day >= END_DAY ? '' : `20年後まで約${span((END_DAY - day) / s)}`);
+export const remainingText = (day: number, s: number): string => {
+  if (day >= END_DAY) return '';
+  const left = span((END_DAY - day) / s);
+  return L(`20年後まで約${left}`, `About ${left} until year 20`);
+};
 
 export function dateText(day: number): string {
   const y = Math.floor(day / YEAR);
-  return `${y}年${Math.min(11, Math.floor((day % YEAR) / MONTH))}か月`;
+  const m = Math.min(11, Math.floor((day % YEAR) / MONTH));
+  return L(`${y}年${m}か月`, `${y} yr ${m} mo`);
 }
 /** 4 月 1 日に始まる */
 export const monthOf = (day: number): number => ((Math.floor((day % YEAR) / MONTH) + 3) % 12) + 1;
 export function ageText(days: number): string {
   const m = Math.floor(days / MONTH);
-  if (days < MONTH) return `生後${days}日`;
-  return m < 12 ? `生後${m}か月` : `${Math.floor(days / YEAR)}歳`;
+  if (days < MONTH) return L(`生後${days}日`, many(days, 'day'));
+  return m < 12 ? L(`生後${m}か月`, `${m} mo`) : L(`${Math.floor(days / YEAR)}歳`, `${Math.floor(days / YEAR)} yr`);
 }
 
 /** 実時間から進めるべき日数を出す。端数は次に持ち越す */
