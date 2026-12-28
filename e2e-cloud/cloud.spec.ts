@@ -37,6 +37,18 @@ async function begin(page: Page): Promise<void> {
   await press(page, 'この猫たちではじめる');
   await expect(page.locator('.when')).toContainText('10匹 / 1部屋');
 }
+/** メニューで速さを変える */
+async function setSpeed(page: Page, value: string): Promise<void> {
+  await press(page, 'メニュー');
+  await page.getByLabel('時間の速さ').fill(value);
+  await press(page, '閉じる');
+}
+/** メニューで今の速さを確かめる */
+async function seeSpeed(page: Page, text: string): Promise<void> {
+  await press(page, 'メニュー');
+  await expect(page.locator('.speed')).toContainText(text);
+  await press(page, '閉じる');
+}
 async function reset(page: Page): Promise<void> {
   await press(page, 'メニュー');
   await press(page, '最初からやり直す');
@@ -53,12 +65,13 @@ test('別の端末でも同じ猫たちを見て、速さの変更・停止・�
   await login(a);
   await expect(a.getByRole('button', { name: 'ログアウト' })).toBeVisible();
   await begin(a);
-  await a.getByLabel('時間の速さ').fill('1');
+  await setSpeed(a, '1');
   await sent(a);
 
   const b = await device(browser, me);
   await login(b);
-  await expect(b.locator('.speed')).toContainText('1年 = 1分');
+  await expect(b.locator('.when')).toContainText('10匹 / 1部屋');
+  await seeSpeed(b, '1年 = 1分');
   await a.waitForTimeout(12_000); // 最速で 2 か月以上
   // b で止めると、a も同じ日の同じ猫たちで止まる
   await press(b, '一時停止');
@@ -71,11 +84,12 @@ test('別の端末でも同じ猫たちを見て、速さの変更・停止・�
   expect(JSON.parse((await save(a)).world).day).toBeGreaterThan(50);
   // a で動かし、速さを変えると、b にも届く
   await press(a, '時間を進める');
-  await a.getByLabel('時間の速さ').fill('0');
+  await setSpeed(a, '0');
   await sent(a);
   await wake(b);
-  await expect(b.locator('.speed')).toContainText('1か月 = 1日');
   await expect(b.getByRole('button', { name: '一時停止' })).toBeVisible();
+  await expect(b.locator('.play > footer')).toContainText(/約2\d\d(\.\d)?日/);
+  await seeSpeed(b, '1か月 = 1日');
   await press(b, 'メニュー');
   await expect(b.getByRole('dialog')).toContainText('保存済み');
   await b.screenshot({ path: info.outputPath('menu.png') });
@@ -135,7 +149,7 @@ test('圏外で操作が食い違ったら、どちらを残すか選べる', as
   await press(b, 'メニュー');
   await expect(b.getByRole('dialog')).toContainText('つながっていません');
   await press(b, '閉じる');
-  await a.getByLabel('時間の速さ').fill('0');
+  await setSpeed(a, '0');
   await sent(a);
   await b.context().setOffline(false);
   const ask = b.getByRole('dialog', { name: 'どちらの猫たちを残しますか?' });

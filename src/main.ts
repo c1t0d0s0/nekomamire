@@ -1,7 +1,7 @@
 import './style.css';
 import { sameHistory } from './cloud/sync';
 import { h, button, openDialog } from './ui/dom';
-import { Clock, speedAt } from './sim/clock';
+import { Clock } from './sim/clock';
 import { createWorld } from './sim/world';
 import { erase, stored, store, unpack, type Session } from './storage/save';
 import { startCloud, type Cloud } from './ui/account';
@@ -23,10 +23,9 @@ function setup(problem?: Node): void {
   view = undefined;
   mountSetup(app, {
     problem, onImport, account: cloud?.panel(),
-    onStart: (cats) => {
+    onStart: (cats, speed) => {
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-      // はじめは 1 年 = 10 分ほど。すぐに変化が見え、あとから自由に変えられる
-      play({ world: createWorld(cats.map((c) => c.genotype), seed, cats.map((c) => c.seed)), rooms: [], clock: new Clock(speedAt(0.765), false, Date.now()), finished: false });
+      play({ world: createWorld(cats.map((c) => c.genotype), seed, cats.map((c) => c.seed)), rooms: [], clock: new Clock(speed, false, Date.now()), finished: false });
       cloud?.operated();
     },
   });

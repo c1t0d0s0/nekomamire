@@ -55,21 +55,37 @@ test('最初の猫を選んではじめ、続きから再開できる', async ({
   await expect(page.getByRole('button', { name: '時間を進める' })).toBeVisible();
 });
 
-test('速さを両端まで変えられる', async ({ page }) => {
-  await begin(page);
+test('速さを、はじめる前と、はじめたあとのメニューで変えられる', async ({ page }, info) => {
+  await page.goto('/');
   const range = page.getByLabel('時間の速さ');
+  const speed = page.locator('.speed');
+  await expect(speed).toContainText('1年 = 10分');
   await range.fill('0');
-  await expect(page.locator('.speed')).toContainText('1か月 = 1日');
+  await expect(speed).toContainText('1か月 = 1日');
+  await speed.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('setup-speed.png') });
+  await page.getByRole('button', { name: 'この猫たちではじめる' }).click();
+  // 遊んでいる画面にはつまみを出さない
+  await expect(page.locator('.play > footer')).toContainText('20年後まで約240日');
+  await expect(range).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('play.png') });
+  await page.getByRole('button', { name: 'メニュー' }).click();
+  await expect(speed).toContainText('1か月 = 1日');
   await range.fill('1');
-  await expect(page.locator('.speed')).toContainText('1年 = 1分');
+  await expect(speed).toContainText('1年 = 1分');
+  await page.screenshot({ path: info.outputPath('menu.png') });
   await expect(page.locator('.when strong')).not.toHaveText(/^0年0か月/, { timeout: 15_000 });
   // つまみを動かした瞬間に日付が進んでも、変えた速さが残る
   for (let i = 0; i < 8; i++) {
     await range.fill('1');
     await page.waitForTimeout(200); // 最速では 0.16 秒に 1 日進む
     await range.fill('0');
-    await expect(page.locator('.speed')).toContainText('1か月 = 1日');
+    await expect(speed).toContainText('1か月 = 1日');
   }
+  await page.getByRole('dialog').getByRole('button', { name: '閉じる' }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'メニュー' }).click();
+  await expect(speed).toContainText('1か月 = 1日');
 });
 
 test('留守の間も時間が進み、部屋や猫を見て回れる', async ({ page }, info) => {

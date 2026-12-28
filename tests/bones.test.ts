@@ -12,7 +12,7 @@ test('どの仕草も同じ骨組みで、急に飛ばずに動く', () => {
       const b = at(t).bones;
       const v = numbers(b);
       expect(v.every(Number.isFinite), id).toBe(true);
-      expect([b.legs.length, ...b.legs.map((l) => l.length), b.tail.length], id).toEqual([4, 9, 9, 9, 9, 10]);
+      expect([b.legs.length, ...b.legs.map((l) => l.length), b.tail.length], id).toEqual([4, 11, 11, 11, 11, 10]);
       // 1 コマで動くのは、いちばん速い走る足でも数 px まで
       const p = numbers(last);
       expect(Math.max(...v.map((n, i) => Math.abs(n - p[i]))), `${id} ${t}`).toBeLessThan(7);
@@ -82,4 +82,21 @@ test('斜めに歩くとき、足は遠い順に重なり、奥行きは急に�
     // 正面と真後ろでは、進む側の 2 本だけが胴より手前
     expect(last.map((v) => v <= 0.5)).toEqual(sign > 0 ? [false, false, true, true] : [true, true, false, false]);
   }
+});
+
+test('足を動かしても、縞の数と色を決める基準は一緒に動かない', () => {
+  for (const [id, leg] of [['scratch', 2], ['scratch', 3], ['groom', 3], ['wand', 3], ['walk', 0], ['run', 2], ['wrestle', 0], ['stretch', 2]] as const) {
+    const root = POSES[id].at(0).bones.legs[leg];
+    let [foot, rest] = [0, 0];
+    for (let t = 0; t < 4; t += 0.02) {
+      const l = POSES[id].at(t).bones.legs[leg];
+      foot = Math.max(foot, Math.hypot(l[3] - l[0] - root[3] + root[0], l[4] - l[1] - root[4] + root[1]));
+      rest = Math.max(rest, Math.hypot(l[9] - l[0] - root[9] + root[0], l[10] - l[1] - root[10] + root[1]));
+    }
+    expect(foot, id).toBeGreaterThan(1.9);
+    expect(rest, id).toBeLessThan(foot * 0.5);
+  }
+  // 左右を入れ替えても、足先との位置関係は変わらない
+  const l = POSES.scratch.at(0.1).bones;
+  expect(place(l, 5, true).legs[2][9]).toBeCloseTo(5 - l.legs[2][9]);
 });

@@ -151,7 +151,9 @@ export class Skin {
   /** 足先の白い部分が足の長さに占める割合。胴の模様に任せる柄では 0 */
   readonly sock: number;
   private spots: Partial<Record<Layout, Spot[]>> = {};
-  private cache = new Map<Layout, HTMLCanvasElement>();
+  /** 縞が出る毛色か */
+  readonly striped: boolean;
+  private cache = new Map<string, HTMLCanvasElement>();
   private patch: (x: number, y: number) => number;
   private wobble: (x: number, y: number) => number;
   private amount: number;
@@ -159,6 +161,7 @@ export class Skin {
 
   constructor(readonly look: Look, readonly seed: number, eye: EyeWish = 'auto', wish?: Marking) {
     this.marking = markingOf(look, seed, wish);
+    this.striped = !look.dominantWhite && look.tabby !== 'ticked' && (look.agouti || look.orange !== 'none');
     // 目の色など、ほかの個体差を変えないよう別の乱数を使う
     const m = new Rng(seed ^ 0x2c1b3c6d);
     this.sock = this.marking === 'socks' || this.marking === 'mitted' ? m.range(0.42, 0.62) : this.marking === 'patched' || this.marking === 'van' ? 0.75 : 0;
@@ -275,6 +278,15 @@ export class Skin {
     return smooth(-0.02, 0.02, v);
   }
 
+  /** 体の模様の (x, y) の場所にある、足の縞の色。縞の出ない毛なら null */
+  band(layout: Layout, x: number, y: number): string | null {
+    if (!this.striped || this.white(layout, x, y) > 0.5) return null;
+    const orange = this.isOrange(layout, x, y);
+    if (!orange && !this.look.agouti) return null;
+    const dark = this.tones(orange)[1];
+    return this.look.point ? mix(POINT_BODY, dark, this.pointAt(layout, x, y)) : dark;
+  }
+
   /** ポイントの濃さ */
   private pointAt(layout: Layout, x: number, y: number): number {
     if (layout === 'head') return Math.max(0.1, 0.95 * (1 - smooth(0.35, 0.95, Math.hypot(x * 1.1, (y - 0.2) * 1.05))));
@@ -292,16 +304,18 @@ export class Skin {
     if (next) this.texture(next);
     return next !== undefined;
   }
-  pending(): boolean { return this.cache.size < Object.keys(SIZE).length; }
+  pending(): boolean { return Object.keys(SIZE).some((l) => !this.cache.has(l)); }
 
-  texture(layout: Layout): HTMLCanvasElement {
-    const hit = this.cache.get(layout);
+  /** bare は縞を除いた毛皮。体の前に出した足に使う */
+  texture(layout: Layout, bare = false): HTMLCanvasElement {
+    const key = bare && this.striped ? `${layout} bare` : layout;
+    const hit = this.cache.get(key);
     if (hit) return hit;
     const [w, h] = SIZE[layout];
     const [out, ctx] = canvas(w, h);
     const coat = (orange: boolean) => {
       const [c, g] = canvas(w, h);
-      this.paint(g, layout, orange, w, h);
+      this.paint(g, layout, orange, w, h, key !== layout);
       return c;
     };
     if (this.look.dominantWhite) {
@@ -326,7 +340,7 @@ export class Skin {
       }
     }
     if (layout === 'head' || layout === 'nape') this.masked(layout, out, (x, y) => 1 - smooth(1.01, 1.13, Math.hypot(x, y)));
-    this.cache.set(layout, out);
+    this.cache.set(key, out);
     return out;
   }
 
@@ -347,20 +361,20 @@ export class Skin {
     return src;
   }
 
-  private paint(g: Ctx, layout: Layout, orange: boolean, w: number, h: number): void {
+  private paint(g: Ctx, layout: Layout, orange: boolean, w: number, h: number, bare: boolean): void {
     const [ground, dark, light] = this.tones(orange);
     g.fillStyle = ground;
     g.fillRect(0, 0, w, h);
     g.setTransform(w / 2 / REACH[layout][0], 0, 0, h / 2 / REACH[layout][1], w / 2, h / 2);
     if (light !== ground) this.lighten(g, layout, light);
-    if (orange || this.look.agouti) stripes(g, layout, dark, light, this.look.tabby);
+    if (!bare && (orange || this.look.agouti)) stripes(g, layout, dark, light, this.look.tabby);
     g.resetTransform();
   }
   private lighten(g: Ctx, layout: Layout, light: string): void {
     g.fillStyle = light;
     const oval = (x: number, y: number, rx: number, ry: number) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
     if (layout === 'head') oval(0, 0.68, 0.44, 0.36);
-    if (layout === 'side') oval(0.05, 1.05, 0.95, 0.42);
+    if (layout === 'side') oval(0.05, 0.9, 0.95, 0.25);
     if (layout === 'front') oval(0, 0.1, 0.42, 0.8);
     if (layout === 'belly') oval(0, 0, 0.85, 0.68);
     if (layout === 'curl') oval(0.1, 1.05, 0.8, 0.3);
@@ -432,13 +446,7 @@ function stripes(g: Ctx, layout: Layout, dark: string, light: string, tabby: Tab
     g.globalAlpha = 1;
     return;
   }
-  // 足の輪。胴の外にだけ描くので、見えるのは足の上だけ
-  g.fillStyle = dark;
-  if (layout === 'side') {
-    for (const y of [1.1, 1.42]) g.fillRect(-1.3, y, 2.6, 0.15);
-    for (const x of [-1.5, 1.24, 1.42]) g.fillRect(x, 0.1, 0.08, 0.9);
-  }
-  if (layout === 'belly') for (const y of [-1.35, -1.7]) g.fillRect(-1.3, y, 2.6, 0.15);
+  // 足の縞は、足と一緒に動くよう、体を描くときに足の骨組みに沿って描く
   const classic = tabby === 'classic';
   if (layout === 'side') {
     g.fillStyle = dark;

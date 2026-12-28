@@ -1,13 +1,14 @@
 import { categoryOf, phenotype } from '../genetics/phenotype';
 import { Scene } from '../render/scene';
 import { Rng } from '../rng';
-import { dateText, positionOf, remainingText, speedAt, speedText } from '../sim/clock';
+import { dateText, remainingText } from '../sim/clock';
 import { corridorOf, floorOf, Mansion, PER_FLOOR, roomName, themeOf } from '../sim/mansion';
 import { advance, END_DAY, type Cat, type Listener } from '../sim/world';
 import { pack, SAVE_KEY, store, type Session } from '../storage/save';
 import { catButton, catDetails, catName } from './cats';
 import { button, h, openDialog } from './dom';
 import { openGuide } from './guide';
+import { speedControl } from './speed';
 import { openStats } from './stats';
 import { openTree } from './tree';
 
@@ -63,18 +64,13 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
   const busy = h('div', { className: 'busy', hidden: true }, h('p', {}, '留守の間のできごとを計算しています'), h('progress', { max: 1, value: 0 }));
 
   const play = button('', () => { settleClock(); clock.paused = !clock.paused; controls(); operate(); }, 'primary');
-  const range = h('input', { type: 'range', min: '0', max: '1', step: 'any', id: 'speed' });
-  const speedLabel = h('output');
-  const left = h('small');
-  range.oninput = () => {
-    // 精算で日付が進むと、つまみは今の速度の位置に戻るので、先に読む
-    const p = Number(range.value);
-    settleClock();
-    // 両端のすぐ近くでは、端の速度にそろえる
-    clock.speed = speedAt(p < 0.01 ? 0 : p > 0.99 ? 1 : p);
+  const left = h('small', { className: 'left' });
+  // メニューを開くたびに同じものを入れる。開いている間も、日付が進むと残り時間が変わる
+  const speed = speedControl((v) => {
+    settleClock(); // それまでの時間は、今の速度で精算する
+    clock.speed = v;
     controls();
-  };
-  range.onchange = () => operate();
+  }, () => operate());
   let operated = false;
   function operate(): void {
     // 留守の分を計算している間は保存できないので、終わってから伝える
@@ -85,11 +81,8 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
   function controls(): void {
     const over = w.day >= END_DAY;
     play.textContent = over ? '20年たちました' : clock.paused ? '時間を進める' : '一時停止';
-    play.disabled = range.disabled = over;
-    range.value = String(positionOf(clock.speed));
-    const text = speedText(clock.speed);
-    range.setAttribute('aria-valuetext', text);
-    speedLabel.textContent = text;
+    play.disabled = over;
+    speed.show(clock.speed, w.day, over);
     left.textContent = clock.paused && !over ? '止まっています' : remainingText(w.day, clock.speed);
   }
 
@@ -144,7 +137,7 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: () => { if (file.files?.[0]) o.onImport(file.files[0]); file.value = ''; } });
   const exportFile = () => { settleClock(); s.rooms = mansion.snapshot(); download(fileName(), pack(s)); };
   function openMenu(): void {
-    openDialog('メニュー', (close) => [h('div', { className: 'menu' },
+    openDialog('メニュー', (close) => [speed.element, h('div', { className: 'menu' },
       button('毛色図鑑', () => { close(); openGuide(); }),
       button('ファイルに書き出す', () => { exportFile(); close(); }),
       button('ファイルから読み込む', () => { close(); file.click(); }),
@@ -160,7 +153,7 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
     banner,
     h('nav', {}, prev, h('div', { className: 'plate' }, place, crowd), next, button('館内図', openMap)),
     h('div', { className: 'view' }, canvas, panel, busy),
-    h('footer', {}, play, h('label', { htmlFor: 'speed' }, '時間の速さ'), range, h('div', { className: 'speed' }, speedLabel, left), file)));
+    h('footer', {}, play, left, file)));
 
   function hud(): void {
     const p = scene.place;

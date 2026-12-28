@@ -22,13 +22,16 @@ const WAG = 1.6;
 /** 1 匹のある瞬間 */
 export interface Still { bones: Bones; face: Face }
 
+/** 動かす足に、基準の姿勢での足先の位置を付ける */
+const held = (l: number[], x: number, y: number): number[] => [...[...l, 0, 0, 0].slice(0, 9), x, y];
+
 function body(layout: Layout, hip: number[], chest: number[], head: number[], legs: number[][], tail: number[], frame?: number[]): Bones {
   const [dx, dy] = [chest[0] - hip[0], chest[1] - hip[1]];
   const r = (hip[2] + chest[2]) / 2;
   const auto = [(hip[0] + chest[0]) / 2, (hip[1] + chest[1]) / 2, Math.hypot(dx, dy) / 2 + r, r, Math.atan2(dy, dx)];
   return {
     hip, chest, head: [head[0], head[1], head[2] ?? 0, head[3] ?? 1],
-    legs: legs.map((l) => [...l, 0, 0, 0].slice(0, 9)),
+    legs: legs.map((l) => (l.length > 9 ? l : held(l, l[3], l[4]))),
     tail: tail.length === 8 ? [...tail, 9.5, 0] : tail,
     coats: [{ layout, frame: frame ?? auto, alpha: 1 }],
   };
@@ -67,7 +70,7 @@ function standing(t: number, o: Stand = {}): Still {
     const rear = i < 2 ? 0.1 : 0; // 真横では、前足を後ろ足より手前に重ねる
     const deep = near ? (lead ? rear * (1 - a) : rear + (1 - rear * 2) * min(a, 0.5) + 0.48 * ramp(0.5, 0.85, a)) : lead ? 1 - 0.5 * ramp(0.3, 0.79, a) - 0.2 * ramp(0.79, 1, a) : 1;
     const front = deep <= 0.5;
-    return [x, top, 6.6, fx, fy, 5.6, front ? 0.62 - a * 0.14 : 0, 0, deep];
+    return [x, top, 6.6, fx, fy, 5.6, front ? 0.62 - a * 0.14 : 0, 0, deep, ...at(f, l * a, 5.6 + air)];
   });
   // しっぽは付け根から先へ遅れて揺れる
   const w = o.sway ?? 1;
@@ -167,14 +170,14 @@ function bumping(t: number, yaw = 0): Still {
   });
 }
 
-// ---- 座った姿。前足は [x, y, 重なり] を渡すと持ち上がる
+// ---- 座った姿。前足は [x, y, 重なり, 基準の x, y] を渡すと持ち上がる
 function sitting(t: number, o: { head?: number[]; left?: number[]; right?: number[]; face?: Face; tail?: number } = {}): Still {
   const b = sin(t * 2) * 0.45;
   const [hx, hy, rot] = o.head ?? [0, 0, 0];
   const w = sin(t * WAG) * 5 * (o.tail ?? 1);
   const w2 = sin(t * WAG - 0.9) * 6 * (o.tail ?? 1);
   const paw = (s: number, up?: number[]) => (up
-    ? [10 * s, -25, 6.5, up[0], up[1], 5.8, 0.72, up[2] ?? 1]
+    ? held([10 * s, -25, 6.5, up[0], up[1], 5.8, 0.72, up[2] ?? 1], up[3] ?? up[0], up[4] ?? up[1])
     : [5.6 * s, -20, 5, 5.6 * s, -5.3, 5.3, 0.42]);
   return {
     bones: body('front', [0, -16, 20.5 + b * 0.3], [hx * 0.4, -33 - b, 14], [hx, -55 - b * 1.6 + hy, rot],
@@ -262,7 +265,7 @@ const poses = {
     name: '毛づくろい', kind: 'くつろぎ',
     at(t) {
       const k = sin(t * 5.5);
-      return sitting(t, { head: [3, 3 + k * 1.6, 0.13 + k * 0.05], right: [8 + k * 0.6, -34.5 - k * 2], face: { eyes: 'closed', mouth: 'tongue' }, tail: 0.6 });
+      return sitting(t, { head: [3, 3 + k * 1.6, 0.13 + k * 0.05], right: [8 + k * 0.6, -34.5 - k * 2, 1, 8, -34.5], face: { eyes: 'closed', mouth: 'tongue' }, tail: 0.6 });
     },
   },
   stretch: {
@@ -271,7 +274,7 @@ const poses = {
       const k = 0.5 - 0.5 * cos(t * 1.5);
       return {
         bones: body('side', [-19 - k * 2, -30 - k * 2, 15], [11 + k * 2, -19 + k * 3.5, 13.5], [25 + k * 2, -34 + k * 2, 0.05 + k * 0.06],
-          [[-23, -24, 7, -25, -5.6, 5.6, 0.55], [-14, -24, 7, -14, -5.6, 5.6, 0, 0, 1], [14, -9, 6, 43 + k * 7, -5.4, 5.4, 0.45, 1], [18, -11, 6, 51 + k * 7, -5.4, 5.4, 0, 0, 1]],
+          [[-23, -24, 7, -25, -5.6, 5.6, 0.55], [-14, -24, 7, -14, -5.6, 5.6, 0, 0, 1], held([14, -9, 6, 43 + k * 7, -5.4, 5.4, 0.45, 1], 43, -5.4), held([18, -11, 6, 51 + k * 7, -5.4, 5.4, 0, 0, 1], 51, -5.4)],
           [-29, -38, -42, -42, -36, -58, -45 + sin(t * 3) * 3, -66 - k * 3]),
         face: { look: [3, 1], eyes: 'happy', mouth: k > 0.7 ? 'open' : 'w' },
       };
@@ -289,7 +292,7 @@ const poses = {
       const k = sin(t * 11);
       return {
         bones: body('side', [-11, -18, 16.5], [-3, -38 + abs(k) * 0.5, 14.5], [-10, -64 + abs(k), -0.12 + k * 0.012],
-          [[-14, -10, 8, -18, -5.6, 5.6], [-4, -10, 8, 2, -5.6, 5.6], [2, -31, 6.4, 29, -40 - k * 4.5, 5.6, 0.72, 1], [4, -37, 6.4, 30, -53 + k * 4.5, 5.6, 0, 0, 1]],
+          [[-14, -10, 8, -18, -5.6, 5.6], [-4, -10, 8, 2, -5.6, 5.6], held([2, -31, 6.4, 29, -40 - k * 4.5, 5.6, 0.72, 1], 29, -40), held([4, -37, 6.4, 30, -53 + k * 4.5, 5.6, 0, 0, 1], 30, -53)],
           [-22, -9, -38, -6, -40, -18, -46 + sin(t * 3) * 5, -26]),
         face: { look: [3, -1], eyes: 'happy' },
       };
@@ -302,7 +305,7 @@ const poses = {
       const [x, y] = toy(t - 0.12); // 少し遅れて追いかける
       const hit = max(0, sin(t * 6.8));
       return sitting(t, {
-        head: [-3 + a * 1.5, 0, a * 0.07], left: [-19 - hit * 2, -34 - hit * 5], right: [21 + (x - 21) * hit * 0.55, -34 + (y + 40) * hit * 0.6],
+        head: [-3 + a * 1.5, 0, a * 0.07], left: [-19 - hit * 2, -34 - hit * 5, 1, -19, -34], right: [21 + (x - 21) * hit * 0.55, -34 + (y + 40) * hit * 0.6, 1, 21, -34],
         face: { eyes: 'wide', look: [2.5 + a, -2], mouth: hit > 0.7 ? 'open' : 'w', soles: true }, tail: 1.6,
       });
     },
@@ -344,7 +347,8 @@ const poses = {
       const q = sin(t * 6 + 1.6);
       const s: Still = {
         bones: body('belly', [-19, -15, 15.5], [8, -15 + k * 0.5, 15], [27, -27 + k * 0.8, 0.35 + k * 0.04],
-          [[-20, -20, 7.5, -15 + k * 4, -38, 5.6], [-10, -20, 7.5, -3 + q * 4, -40, 5.6], [6, -22, 6.5, 12 + q * 4, -41, 5.6], [12, -22, 6.5, 20 - k * 3, -40, 5.6]],
+          [held([-20, -20, 7.5, -15 + k * 4, -38, 5.6], -15, -38), held([-10, -20, 7.5, -3 + q * 4, -40, 5.6], -3, -40),
+            held([6, -22, 6.5, 12 + q * 4, -41, 5.6], 12, -41), held([12, -22, 6.5, 20 - k * 3, -40, 5.6], 20, -40)],
           [-31, -9, -42, -4, -48, -8, -54, -16 + k * 4]),
         face: { eyes: 'happy', mouth: 'open', soles: true },
       };
@@ -401,7 +405,7 @@ const poses = {
       const paw = max(0, sin(t * 0.8)) * sin(t * 9) * 1.5;
       return {
         bones: body('belly', [-20, -15 - b * 0.3, 15.5 + b * 0.5], [9, -15 - b * 0.3, 15 + b * 0.6], [33, -28, 1.28],
-          [[-22, -19, 7.5, -30, -34, 5.6], [-13, -19, 7.5, -12, -37, 5.6], [2, -22, 6.5, -1 + paw, -37, 5.4], [10, -22, 6.5, 13 + paw, -39, 5.4]],
+          [[-22, -19, 7.5, -30, -34, 5.6], [-13, -19, 7.5, -12, -37, 5.6], held([2, -22, 6.5, -1 + paw, -37, 5.4], -1, -37), held([10, -22, 6.5, 13 + paw, -39, 5.4], 13, -39)],
           [-32, -9, -44, -4, -52, -5, -60, -7 + sin(t * 1.2) * 2]),
         face: { eyes: 'closed', mouth: 'open', soles: true },
       };

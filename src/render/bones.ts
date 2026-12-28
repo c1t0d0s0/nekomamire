@@ -12,7 +12,7 @@ export interface Bones {
   chest: number[];
   /** x, y, 傾き, 大きさ */
   head: number[];
-  /** 後ろ手前、後ろ奥、前手前、前奥。付け根 x, y, 半径、足先 x, y, 半径、線を引く割合、重なり(1 顔より前、2 小物より前)、奥行き(0 がいちばん手前、1 がいちばん奥。0.5 を超えると胴の後ろ) */
+  /** 後ろ手前、後ろ奥、前手前、前奥。付け根 x, y, 半径、足先 x, y, 半径、線を引く割合、重なり(1 顔より前、2 小物より前)、奥行き(0 がいちばん手前、1 がいちばん奥。0.5 を超えると胴の後ろ)、基準の姿勢での足先 x, y(足の縞の数と色は、動いている間も変わらないよう、ここから決める) */
   legs: number[][];
   /** 3 次ベジェの 4 点、太さ、手前に重ねるか(1 なら胴より前、2 なら頭よりも前) */
   tail: number[];
@@ -41,7 +41,7 @@ export function place(b: Bones, dx: number, flip = false): Bones {
   return {
     hip: [x(b.hip[0]), b.hip[1], b.hip[2]], chest: [x(b.chest[0]), b.chest[1], b.chest[2]],
     head: [x(b.head[0]), b.head[1], b.head[2] * f, b.head[3]],
-    legs: b.legs.map((l) => l.map((v, i) => (i === 0 || i === 3 ? x(v) : v))),
+    legs: b.legs.map((l) => l.map((v, i) => (i === 0 || i === 3 || i === 9 ? x(v) : v))),
     tail: b.tail.map((v, i) => (i < 8 && i % 2 === 0 ? x(v) : v)),
     coats: b.coats.map((c) => ({ ...c, frame: [x(c.frame[0]), c.frame[1], c.frame[2] * f, c.frame[3], c.frame[4] * f] })),
   };

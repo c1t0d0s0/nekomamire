@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
-import { readValue } from './gtm';
-import type { FirebaseConfig } from './src/cloud/config';
+import { readValue } from './gtm.ts';
+import type { FirebaseConfig } from './src/cloud/config.ts';
 
 const NAMES = { apiKey: 'FIREBASE_API_KEY', authDomain: 'FIREBASE_AUTH_DOMAIN', projectId: 'FIREBASE_PROJECT_ID', appId: 'FIREBASE_APP_ID' } as const;
 

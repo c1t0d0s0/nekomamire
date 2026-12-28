@@ -30,26 +30,58 @@ function limbPath(l: number[], from = 0): Path2D {
   return p;
 }
 
+/** 足の縞の、足先からの距離 */
+const BANDS = [2.6, 8, 13.4, 18.8];
+
 /** 骨組みに毛皮を着せて描く。between は小物の手前側で、箱から出した前足だけがその上に来る */
 export function drawBody(g: Ctx, skin: Skin, b: Bones, face: Face, age: AgeClass, t: number, between?: () => void): void {
   const outline = skin.outline;
   const shape = silhouette(b);
   // 模様は体全体で 1 枚。部位ごとに分けないので、つなぎ目ができない
-  const coat = (clip: Path2D) => {
+  const coat = (clip: Path2D, bare = false) => {
     g.save();
     g.clip(clip);
-    g.fillStyle = skin.base;
-    g.fillRect(-150, -150, 300, 160);
+    if (!bare) { g.fillStyle = skin.base; g.fillRect(-150, -150, 300, 160); }
     for (const c of b.coats) {
       const [x, y, rx, ry, rot] = c.frame;
       const [ex, ey] = REACH[c.layout];
       g.save();
       g.globalAlpha *= c.alpha;
       g.translate(x, y); g.rotate(rot); g.scale(Math.sign(rx) || 1, 1);
-      g.drawImage(skin.texture(c.layout), -abs(rx) * ex, -ry * ey, abs(rx) * ex * 2, ry * ey * 2);
+      g.drawImage(skin.texture(c.layout, bare), -abs(rx) * ex, -ry * ey, abs(rx) * ex * 2, ry * ey * 2);
       g.restore();
     }
     g.restore();
+  };
+  // 足の縞。足先からの距離で決めるので、足を動かしても縞は足から離れない
+  const bands = (l: number[]) => {
+    if (!skin.striped) return;
+    const [x, y, r, fx, fy, fr] = l;
+    const [dx, dy, len] = [fx - x, fy - y, Math.hypot(fx - x, fy - y)];
+    const rest = Math.hypot(l[9] - x, l[10] - y);
+    if (len < 6 || rest < 9) return; // 体にしまった短い足
+    const c = b.coats[b.coats.length - 1].alpha < 0.5 ? b.coats[0] : b.coats[b.coats.length - 1];
+    const [cx, cy, rx, ry, rot] = c.frame;
+    const [cos, si] = [Math.cos(rot), sin(rot)];
+    const reach = l[6] > 0.02 ? l[6] : 0.66;
+    for (const d of BANDS) {
+      const k = d / rest;
+      const show = Math.min(1, (reach * rest - d) / 1.5);
+      if (show <= 0 || k < skin.sock) continue;
+      const [px, py] = [l[9] + (x - l[9]) * k - cx, l[10] + (y - l[10]) * k - cy];
+      const color = skin.band(c.layout, (px * cos + py * si) / rx, (py * cos - px * si) / ry);
+      if (!color) continue;
+      const [mx, my, w] = [fx - dx * k, fy - dy * k, fr + (r - fr) * k];
+      const [ux, uy] = [dx / len, dy / len];
+      g.save();
+      g.globalAlpha *= show;
+      g.strokeStyle = color; g.lineWidth = 2.3; g.lineCap = 'butt';
+      g.beginPath();
+      g.moveTo(mx - uy * w, my + ux * w);
+      g.quadraticCurveTo(mx + ux * 2.2, my + uy * 2.2, mx + uy * w, my - ux * w);
+      g.stroke();
+      g.restore();
+    }
   };
   // 靴下。足の骨組みに沿って塗るので、どの仕草でも足先だけが白い
   const sock = (l: number[]) => {
@@ -76,7 +108,7 @@ export function drawBody(g: Ctx, skin: Skin, b: Bones, face: Face, age: AgeClass
     g.restore();
   };
   const limb = (l: number[]) => {
-    if (l[7]) { coat(limbPath(l)); sock(l); } // 体の前に出した足だけ、顔や小物の上から塗り直す
+    if (l[7]) { coat(limbPath(l)); if (skin.striped) coat(limbPath(l, 1 - (l[6] || 0.7)), true); bands(l); sock(l); } // 体の前に出した足だけ、顔や小物の上から塗り直す
     line(g, limbPath(l, 1 - l[6]), LINE, outline);
     if (l[7]) soles(l, b.legs.indexOf(l));
   };
@@ -88,6 +120,7 @@ export function drawBody(g: Ctx, skin: Skin, b: Bones, face: Face, age: AgeClass
     const p = limbPath(l);
     line(g, p, LINE * 2, outline);
     coat(p);
+    bands(l);
     sock(l);
     g.fillStyle = `rgba(60,40,60,${0.2 * Math.min(1, (l[8] - 0.5) / 0.45)})`;
     g.fill(p);
@@ -124,7 +157,7 @@ export function drawBody(g: Ctx, skin: Skin, b: Bones, face: Face, age: AgeClass
   const alpha = g.globalAlpha;
   tail(false);
   for (const l of legs) {
-    if (l[7] || l[8] > 0.5 || l[6] <= 0.02) continue;
+    if (l[7] || l[8] > 0.5) continue;
     // もっと手前の足に隠れるところには、線を引かない
     g.save();
     for (const o of legs) if (!o[7] && o[8] < l[8] - 0.05) {
@@ -133,7 +166,8 @@ export function drawBody(g: Ctx, skin: Skin, b: Bones, face: Face, age: AgeClass
       outside.addPath(limbPath(o));
       g.clip(outside, 'evenodd');
     }
-    limb(l);
+    bands(l);
+    if (l[6] > 0.02) limb(l);
     g.restore();
   }
   b.legs.forEach((l, i) => { if (!l[7]) soles(l, i); });

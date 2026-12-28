@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
-import { firebase } from './firebase';
-import { gtm } from './gtm';
+import { firebase } from './firebase.ts';
+import { gtm } from './gtm.ts';
 
 export default defineConfig({
   base: './',
