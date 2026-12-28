@@ -1,5 +1,5 @@
 import { drawBody, line, type AgeClass, type Ctx, type Face } from './body';
-import { HEAD_H, mix, place, type Bones } from './bones';
+import { HEAD_H, mix, place, type Bones, type Coat } from './bones';
 import type { Layout, Skin } from './skin';
 
 export type { AgeClass };
@@ -36,28 +36,50 @@ function body(layout: Layout, hip: number[], chest: number[], head: number[], le
 
 // ---- 四つ足の姿
 type Foot = [dx: number, lift: number];
-interface Stand { y?: number; pitch?: number; stretch?: number; feet?: Foot[]; air?: number; head?: number[]; tail?: number; sway?: number; face?: Face }
+interface Stand {
+  y?: number; pitch?: number; stretch?: number; feet?: Foot[]; air?: number; head?: number[]; tail?: number; sway?: number; face?: Face;
+  /** 体の向き。0 で真横、π/2 で手前、-π/2 で奥 */
+  yaw?: number;
+  /** 正面や後ろから見たときの、左右への体重移動 */
+  waddle?: number;
+}
+/** 床の奥行きが、画面の縦にどれだけ縮んで見えるか */
+const TILT = 0.4;
 function standing(t: number, o: Stand = {}): Still {
-  const { y = 0, pitch = 0, stretch: s = 1, air = 0, feet = [[0, 0], [0, 0], [0, 0], [0, 0]] } = o;
-  const hip = [-18 * s, -29 + y - pitch - air, 14.8 / Math.sqrt(s)];
-  const chest = [14 * s, -29.5 + y + pitch - air, 14.8 / Math.sqrt(s)];
-  const roots = [-22 * s, -14 * s, 11 * s, 19 * s];
-  const legs = roots.map((x, i) => {
+  const { y = 0, pitch = 0, stretch: s = 1, air = 0, feet = [[0, 0], [0, 0], [0, 0], [0, 0]], yaw = 0, waddle = 0 } = o;
+  const [c, q] = [cos(yaw), sin(yaw)];
+  const a = abs(q);
+  // 体の前後 f、左右 l(真横のとき手前が正)、高さ up を画面へ写す。いちばん近い足が床の線に乗る
+  const at = (f: number, l: number, up: number): [number, number] => [f * c - l * q, -up + (f * q - 27 * a) * TILT];
+  const r = (14.8 / Math.sqrt(s)) * (1 + a * 0.13);
+  const [low, high] = [29 - y + pitch + air - a * 3.5, 29.5 - y - pitch + air - a * 3.5];
+  const hip = [...at(-18 * s, waddle * a, low), r];
+  const chest = [...at(14 * s, waddle * a, high), r];
+  const side = [-22, -14, 11, 19];
+  const legs = side.map((f0, i) => {
     const near = i % 2 === 0;
-    const from = i < 2 ? hip : chest;
-    return [x, from[1] + 7, 6.6, x + feet[i][0], -5.6 - feet[i][1] - air, 5.6, near ? 0.62 : 0, 0, near ? 0 : 1];
+    const f = (f0 + ((i < 2 ? -18 : 15) - f0) * a) * s;
+    const l = (near ? 1 : -1) * (i < 2 === q > 0 ? 10.5 : 8.5);
+    const [x, top] = at(f, l * a, (i < 2 ? low : high) - 7);
+    const [fx, fy] = at(f + feet[i][0], l * a, 5.6 + feet[i][1] * (1 + a * 0.3) + air);
+    const front = f * q + l * c > 0; // 見ている側にある足か
+    return [x, top, 6.6, fx, fy, 5.6, front ? 0.62 - a * 0.14 : 0, 0, front ? 0 : 1];
   });
   // しっぽは付け根から先へ遅れて揺れる
   const w = o.sway ?? 1;
-  const up = o.tail ?? 0;
+  const up = (o.tail ?? 0) + a * 15;
   const wave = (d: number) => sin(t * WAG * 2 - d) * 4 * w;
-  const [bx, by] = [hip[0] - 11, hip[1] - 5];
+  const [bx, by] = at(-18 * s - 11, waddle * a, low + 5);
   const h = o.head ?? [0, 0, 0];
-  return {
-    bones: body('side', hip, chest, [chest[0] + 13 + h[0], chest[1] - 19 + h[1], h[2]], legs,
-      [bx, by, bx - 15, by + 2 - up * 0.2, bx - 9 + wave(0.7), by - 20 - up, bx - 17 + wave(1.5), by - 27 - up]),
-    face: { look: [3, 0], ...o.face },
-  };
+  const [hx, hy] = at(14 * s + 13 + h[0], waddle * a * 0.6, high + 19 - h[1] + (q > 0 ? 6 : -3) * a);
+  const layout: Layout = q > 0 ? 'front' : 'back';
+  const turn = ramp(0.68, 0.78, a);
+  const still = body('side', hip, chest, [hx, hy, h[2] * c], legs,
+    [bx, by, bx - 15 * c - 3 * a, by + 2 - up * 0.2, bx - 9 * c - 7 * a + wave(0.7), by - 20 - up, bx + 12 * a - 17 * c + wave(1.5), by - 27 - up, 9.5, q < -0.45 ? 2 : 0]);
+  const across: Coat = { layout, frame: [(hip[0] + chest[0]) / 2, (hip[1] + chest[1]) / 2 + 5, 19.5, 23, 0], alpha: turn };
+  if (turn) still.coats = turn < 1 ? [...still.coats, across] : [across];
+  // 奥へ向くと顔は頭の向こうへ回り込んで見えなくなる
+  return { bones: still, face: { look: [3 * c + (q < 0 ? 8 * a : 0), q > 0 ? q : 0], down: q < -0.75, ...o.face } };
 }
 
 /** 接地している間は床と同じ速さで後ろへ流れる足。滑って見えない */
@@ -73,21 +95,21 @@ const RUN = { stride: 28, stance: 0.36, rate: 2 };
 export const WALK_SPEED = (WALK.stride / WALK.stance) * WALK.rate;
 export const RUN_SPEED = (RUN.stride / RUN.stance) * RUN.rate;
 
-function walking(t: number): Still {
+function walking(t: number, yaw = 0): Still {
   const p = t * WALK.rate;
   const bob = sin(p * 2 * TAU);
   return standing(t, {
     feet: [0, 0.5, 0.45, 0.95].map((d) => step(p + d, WALK.stride, WALK.stance, 5.5)),
-    y: bob * 0.6, pitch: sin(p * 2 * TAU + 1) * 0.3, sway: 1.1,
+    yaw, waddle: sin(p * TAU) * 1.6, y: bob * 0.6, pitch: sin(p * 2 * TAU + 1) * 0.3, sway: 1.1,
     head: [sin(p * 2 * TAU - 0.8) * 0.8, sin(p * 2 * TAU - 1.2) * 0.9, sin(p * TAU) * 0.025],
   });
 }
-function running(t: number): Still {
+function running(t: number, yaw = 0): Still {
   const p = t * RUN.rate;
   const k = sin(p * TAU); // 1 で体が伸び、-1 で縮む
   return standing(t, {
     feet: [0, 0.1, 0.5, 0.6].map((d) => step(p + d, RUN.stride, RUN.stance, 9)),
-    y: -3 - abs(sin(p * TAU + 0.6)) * 4, pitch: cos(p * TAU) * 3, stretch: 1.04 + k * 0.05, tail: -14, sway: 1.3,
+    yaw, y: -3 - abs(sin(p * TAU + 0.6)) * 4, pitch: cos(p * TAU) * 3, stretch: 1.04 + k * 0.05, tail: -14, sway: 1.3,
     head: [k * 1.5, -cos(p * TAU - 0.5) * 2, cos(p * TAU - 0.5) * 0.05], face: { eyes: 'wide', mouth: 'open' },
   });
 }
@@ -109,6 +131,35 @@ function jumping(t: number): Still {
     feet: [[back + wiggle, -2 * fly], [back + 4 * fly - wiggle, -1 * fly], [front, 5 * fly], [front + 2, 7 * fly]],
     tail: -lean * 10 - crouch * 16, sway: 1 - fly * 0.7, head: [wiggle * 0.5, crouch * 2, lean * 0.12],
     face: land > 0.3 ? { eyes: 'happy' } : { eyes: 'wide', look: [3, crouch ? -1.5 : 0] },
+  });
+}
+
+/** 家具へ飛び乗る、飛び降りる。u は 0 で踏み切り、1 で着地 */
+export const LEAP_TIME = 0.85;
+export const leapAt = (t: number): number => max(0, min(1, (t / LEAP_TIME - 0.28) / 0.5));
+function leaping(t: number): Still {
+  const k = frac(t / LEAP_TIME);
+  const u = leapAt(k * LEAP_TIME);
+  const crouch = ramp(0, 0.18, k) * (1 - ramp(0.22, 0.42, k));
+  const land = ramp(0.74, 0.84, k) * (1 - ramp(0.86, 1, k));
+  const fly = sin(u * PI);
+  const lean = (u - 0.5) * 2 * min(1, fly * 2);
+  return standing(t, {
+    y: crouch * 7 + land * 5, air: 4 * u * (1 - u) * 24, pitch: lean * 6 * fly + crouch * 1.5, stretch: 1 + fly * 0.08,
+    feet: [[-9 * fly, -2 * fly], [-6 * fly, -fly], [11 * fly, 5 * fly], [13 * fly, 7 * fly]],
+    tail: -lean * 6 - crouch * 8, sway: 0.5, head: [0, crouch * 2, lean * 0.1], face: { eyes: 'wide' },
+  });
+}
+
+/** ぶつかって驚く */
+export const BUMP_TIME = 1.2;
+function bumping(t: number, yaw = 0): Still {
+  const k = frac(t / BUMP_TIME);
+  const hit = ramp(0, 0.12, k) * (1 - ramp(0.3, 0.62, k));
+  return standing(t, {
+    yaw, y: hit * 4, pitch: hit * 4, stretch: 1 - hit * 0.07, feet: [[0, 0], [0, 0], [-2 * hit, hit * 5], [1 * hit, hit * 2]],
+    tail: hit * 12, sway: 1 - hit * 0.6, head: [-4 * hit, -1.5 * hit, -0.14 * hit],
+    face: k < 0.34 ? { eyes: 'closed' } : { eyes: 'wide' },
   });
 }
 
@@ -160,7 +211,8 @@ type Prop = (g: Ctx, t: number, flip: boolean) => void;
 export interface Pose {
   name: string;
   kind: '動き' | '遊び' | '寝姿' | 'くつろぎ';
-  at(t: number): Still;
+  /** yaw は体の向き。歩く・走るだけが使う */
+  at(t: number, yaw?: number): Still;
   /** 2 匹で行う仕草の、相手側 */
   other?(t: number): Still;
   duo?: boolean;
@@ -171,6 +223,24 @@ export interface Pose {
 const poses = {
   walk: { name: '歩く', kind: '動き', at: walking },
   run: { name: '走る', kind: '動き', at: running },
+  walkFront: { name: '手前へ歩く', kind: '動き', at: (t) => walking(t, PI / 2) },
+  walkBack: { name: '奥へ歩く', kind: '動き', at: (t) => walking(t, -PI / 2) },
+  leap: { name: '飛び乗る', kind: '動き', at: leaping },
+  bump: {
+    name: 'ぶつかる', kind: '動き', at: bumping,
+    front(g, t) {
+      const k = frac(t / BUMP_TIME) / 0.55;
+      if (k >= 1) return;
+      g.globalAlpha *= sin(min(1, k * 1.15) * PI) ** 0.5 || 0;
+      for (const a of [-0.75, 0, 0.75]) {
+        const [x, y, r] = [14 + sin(a) * (16 + k * 20), -66 - cos(a) * (12 + k * 14), 5.5 - abs(a) * 1.5];
+        let d = '';
+        for (let i = 0; i < 10; i++) { const [q, s] = [(i / 10) * TAU - PI / 2 + k, i % 2 ? r * 0.45 : r]; d += `${i ? 'L' : 'M'}${x + cos(q) * s} ${y + sin(q) * s}`; }
+        line(g, new Path2D(`${d}Z`), 1.6, '#a8762c');
+        shape(g, '#f7cf57', `${d}Z`);
+      }
+    },
+  },
   jump: { name: 'ジャンプ', kind: '動き', at: jumping },
   sit: { name: '座る', kind: 'くつろぎ', at: (t) => sitting(t, { head: [sin(t * 0.7) * 1.2, 0, sin(t * 0.7) * 0.06], face: { look: [sin(t * 0.7) * 2, 0] } }) },
   loaf: {
@@ -398,6 +468,8 @@ export class Motion {
   private key = '';
   private from?: Bones;
   private last?: Bones;
+  private before?: Face;
+  private shown?: Face;
   private x = 0;
   private k = 1;
   /** x は体の大きさを 1 とした横位置。仕草と同時に立ち位置が変わっても、体は飛ばない */
@@ -405,6 +477,7 @@ export class Motion {
     if (key !== this.key) {
       const dx = this.x - x;
       this.from = this.last && abs(dx) < 90 ? place(this.last, dx) : undefined;
+      this.before = this.shown;
       this.k = 0;
       this.key = key;
     }
@@ -413,10 +486,15 @@ export class Motion {
     this.last = this.from && this.k < 1 ? mix(this.from, to, ease(this.k)) : to;
     return this.last;
   }
+  /** 表情は、体が半分ほど移ってから切り替える。step のあとに呼ぶ */
+  face(to: Face): Face {
+    this.shown = (this.from && this.k < 0.5 && this.before) || to;
+    return this.shown;
+  }
   get settled(): number { return this.from ? min(1, this.k) : 1; }
 }
 export interface Moving { motion: Motion; partner?: Motion; x: number; dt: number }
-export interface DrawOptions { pose: PoseId; t: number; age?: AgeClass; left?: boolean; partner?: Skin; moving?: Moving }
+export interface DrawOptions { pose: PoseId; t: number; yaw?: number; age?: AgeClass; left?: boolean; partner?: Skin; moving?: Moving }
 
 /** (0,0) を足元の中央として猫を描く。成猫の高さはおよそ 90 */
 export function drawCat(g: Ctx, skin: Skin, o: DrawOptions): void {
@@ -426,11 +504,13 @@ export function drawCat(g: Ctx, skin: Skin, o: DrawOptions): void {
   const key = `${o.pose}${left}`;
   const still = (at: Still, motion?: Motion, side = ''): Still => {
     const v = turned(aged(at, age), left);
-    return m && motion ? { face: v.face, bones: motion.step(key + side, v.bones, m.x / s, m.dt) } : v;
+    if (!m || !motion) return v;
+    const bones = motion.step(key + side, v.bones, m.x / s, m.dt);
+    return { bones, face: motion.face(v.face) };
   };
   g.save();
   g.scale(s, s);
-  const main = still(pose.at(t), m?.motion);
+  const main = still(pose.at(t, o.yaw), m?.motion);
   const prop = (p?: Prop) => {
     if (!p) return;
     g.save();

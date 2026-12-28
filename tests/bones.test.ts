@@ -41,6 +41,29 @@ test('仕草や向きが変わっても、体は飛ばずにつながる', () =>
   // 立ち位置が同時に 5 動いても、画面上の頭の位置は変わらない
   expect(m.step('walk', walk, 15, 0).head[0] + 15).toBeCloseTo(sit.head[0] + 10);
   expect(m.step('walk', walk, 15, 1).head).toEqual(walk.head);
+  // 表情は体が半分移るまで前のまま
+  const f = new Motion();
+  f.step('sit', sit, 0, 1);
+  f.face({ eyes: 'open' });
+  f.step('walkBack', walk, 0, 0.1);
+  expect(f.face({ down: true }).down).toBeUndefined();
+  f.step('walkBack', walk, 0, 0.2);
+  expect(f.face({ down: true }).down).toBe(true);
   expect(mix(sit, walk, 0.5).coats).toHaveLength(2);
   expect(Object.keys(AGES)).toHaveLength(3);
+});
+
+test('体の向きを変えても、足は床に着き、形は飛ばずにつながる', () => {
+  for (const id of ['walk', 'run'] as const) for (let t = 0; t < 1; t += 0.05) {
+    let last = POSES[id].at(t, -Math.PI / 2).bones;
+    for (let yaw = -90; yaw <= 90; yaw++) {
+      const b = POSES[id].at(t, (yaw * Math.PI) / 180).bones;
+      expect(numbers(b).every(Number.isFinite)).toBe(true);
+      // どの向きでも床より下へ沈まない(足先の半径は 5.6)
+      expect(Math.max(...b.legs.map((l) => l[4] + l[5])), `${id} ${yaw}`).toBeLessThan(5);
+      const [p, q] = [last, b].map((v) => [...v.hip, ...v.chest, ...v.head, ...v.tail.slice(0, 9)]);
+      expect(Math.max(...q.map((n, i) => Math.abs(n - p[i]))), `${id} ${yaw}`).toBeLessThan(2);
+      last = b;
+    }
+  }
 });

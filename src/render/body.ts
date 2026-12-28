@@ -97,6 +97,7 @@ export function drawBody(g: Ctx, skin: Skin, b: Bones, face: Face, age: AgeClass
   g.clip(shape);
   for (const l of b.legs) if (!l[7] && l[8] <= 0.5) sock(l);
   g.restore();
+  const near = b.tail[9] > 1.5; // 後ろ姿では、しっぽがいちばん手前に来る
   const tail = (over: boolean) => {
     const n = 24;
     const start = over ? 2 : 3;
@@ -107,11 +108,11 @@ export function drawBody(g: Ctx, skin: Skin, b: Bones, face: Face, age: AgeClass
       p.lineTo(...tailPoint(b.tail, to / n));
       return p;
     };
-    if (over) line(g, seg(start + 2, n), w + LINE * 2, outline);
+    if (over) line(g, seg(start + (near ? 3 : 2), n), w + LINE * 2, outline);
     g.save();
     if (!over) g.clip(shape);
     for (let i = start; i < n; i++) {
-      g.globalAlpha = (over ? 1 : b.tail[9] > 0 ? 0 : 1) * Math.min(1, (i - start + 1) / 4) * alpha;
+      g.globalAlpha = (over ? 1 : b.tail[9] > 0.5 ? 0 : 1) * (near ? 1 : Math.min(1, (i - start + 1) / 4)) * alpha;
       g.strokeStyle = skin.tail[Math.floor((i / n) * 12)];
       g.lineWidth = w + (over ? 0 : 1.5);
       g.lineCap = i === n - 1 ? 'round' : 'butt';
@@ -123,8 +124,9 @@ export function drawBody(g: Ctx, skin: Skin, b: Bones, face: Face, age: AgeClass
   tail(false);
   for (const l of b.legs) if (!l[7] && l[8] <= 0.5 && l[6] > 0.02) limb(l);
   b.legs.forEach((l, i) => { if (!l[7]) soles(l, i); });
-  if (b.tail[9] > 0.5) tail(true);
+  if (b.tail[9] > 0.5 && !near) tail(true);
   drawHead(g, skin, b, face, age, t, shape);
+  if (near) tail(true);
   for (const l of b.legs) if (l[7] === 1) limb(l);
   between?.();
   for (const l of b.legs) if (l[7] === 2) limb(l);
@@ -138,7 +140,7 @@ function drawHead(g: Ctx, skin: Skin, b: Bones, o: Face, age: AgeClass, t: numbe
   const pose = () => { g.translate(x, y); g.rotate(rot); g.scale(s, s); };
   const [ex, ey] = REACH.head;
   const fur = () => {
-    g.drawImage(skin.texture('head'), -HEAD_W * ex, -HEAD_H * ey, HEAD_W * ex * 2, HEAD_H * ey * 2);
+    g.drawImage(skin.texture(o.down ? 'nape' : 'head'), -HEAD_W * ex, -HEAD_H * ey, HEAD_W * ex * 2, HEAD_H * ey * 2);
   };
   // 頭の毛色は、首のあたりで体の毛色へ溶けていく
   g.save(); g.clip(shape); pose(); fur(); g.restore();

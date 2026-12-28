@@ -2,13 +2,15 @@ import type { Look, Pigment, Tabby } from '../genetics/phenotype';
 import { Rng } from '../rng';
 
 /** 体の向きごとの模様。胴(または頭)が (-1,-1) から (1,1) に収まる座標で描き、外側は足先まで続ける */
-export type Layout = 'head' | 'side' | 'curl' | 'front' | 'belly';
+export type Layout = 'head' | 'side' | 'curl' | 'front' | 'belly' | 'back' | 'nape';
 const SIZE: Record<Layout, [number, number]> = {
   head: [200, 160], side: [240, 128], curl: [190, 120], front: [150, 132], belly: [240, 128],
+  back: [130, 116], nape: [150, 120],
 };
 /** 模様を描いておく範囲。胴の何倍までか */
 export const REACH: Record<Layout, [number, number]> = {
   head: [1.25, 1.25], side: [1.9, 2.1], curl: [1.5, 1.5], front: [1.9, 1.5], belly: [1.9, 2.1],
+  back: [1.9, 1.5], nape: [1.25, 1.25],
 };
 
 export const WHITE = '#fffefb';
@@ -124,7 +126,7 @@ export type EyeWish = EyeColor | 'auto' | 'odd';
 /** ブチの斑点。中心と大きさ */
 type Spot = [x: number, y: number, r: number];
 /** 縦横の見た目の比。斑点を丸く保つ */
-const ASPECT: Record<Layout, number> = { head: 1.25, side: 2.05, curl: 1.6, front: 0.92, belly: 2.05 };
+const ASPECT: Record<Layout, number> = { head: 1.25, side: 2.05, curl: 1.6, front: 0.92, belly: 2.05, back: 0.92, nape: 1.25 };
 
 /** 1 匹ぶんの毛皮。模様は種から決まるので、いつ描いても同じになる */
 export class Skin {
@@ -234,8 +236,8 @@ export class Skin {
     const o = layout.length * 9.7;
     let n = this.patch(x * f + o, y * f + o);
     if (!calico) n = n * 0.6 + this.patch(x * 6.5 + o, y * 6.5 + 50) * 0.4;
-    // 顔は左右で色が分かれやすくする
-    if (layout === 'head') n = n * 0.65 + 0.175 + (this.tilt > 0 ? x : -x) * 0.2;
+    // 顔は左右で色が分かれやすくする。後頭部もそれに続く
+    if (layout === 'head' || layout === 'nape') n = n * 0.65 + 0.175 + (this.tilt > 0 ? x : -x) * 0.2;
     return smooth(0.48, 0.52, n);
   }
 
@@ -247,13 +249,13 @@ export class Skin {
     const n = (this.wobble(x * 2.2 + layout.length * 5, y * 2.2) - 0.5) * 0.36;
     if (this.spots.head) {
       let near = 9;
-      for (const [sx, sy, r] of this.spots[layout] ?? []) near = Math.min(near, Math.hypot((x - sx) * ASPECT[layout], y - sy) / r);
+      for (const [sx, sy, r] of this.spots[layout === 'nape' ? 'head' : layout] ?? []) near = Math.min(near, Math.hypot((x - sx) * ASPECT[layout], y - sy) / r);
       return smooth(0.97, 1.03, near + n * 0.9);
     }
     if (this.sock) {
-      if (this.marking === 'socks') return 0; // 足先は体を描くときに塗る
+      if (this.marking === 'socks' || layout === 'back' || layout === 'nape') return 0; // 足先は体を描くときに塗る
       // 胸元とあごの白
-      const bib = { head: [0, 1, 0.5], side: [0.95, 0.75, 0.75], front: [0, -0.3, 0.42], belly: [0.85, 0, 0.6], curl: [1, 0.8, 0.5] }[layout];
+      const bib = { head: [0, 1, 0.5], side: [0.95, 0.75, 0.75], front: [0, -0.3, 0.42], belly: [0.85, 0, 0.6], curl: [1, 0.8, 0.5] }[layout as 'head'];
       return 1 - smooth(0.96, 1.04, Math.hypot((x - bib[0]) * ASPECT[layout], (y - bib[1]) * (layout === 'front' ? 0.75 : 1)) / bib[2] + n * 0.5);
     }
     let v: number;
@@ -266,6 +268,8 @@ export class Skin {
       case 'side': v = y - lerp(1.0, -1.05, a) + smooth(0.5, 1, x) * 0.55 + smooth(1.15, 1.5, Math.abs(x)) * smooth(-0.3, 0.3, y) + n; break;
       case 'curl': v = y - lerp(1.05, -0.95, a) + n; break;
       case 'front': v = 0.34 + a * 0.75 - Math.abs(x) * lerp(1.1, 0.55, a) + smooth(0.6, 1, y) * 0.4 + n * 0.6; break;
+      case 'back': v = y - lerp(1.2, -0.7, a) + Math.abs(x) * 0.25 + n; break;
+      case 'nape': v = y - lerp(1.7, -0.1, a) + n; break;
       case 'belly': v = a * 1.3 + 0.25 - Math.min(1, Math.abs(y)) * (y < 0 ? 0.25 : 0.85) + smooth(1.1, 1.7, -y) * 0.9 + n; break;
     }
     return smooth(-0.02, 0.02, v);
@@ -278,6 +282,7 @@ export class Skin {
     if (layout === 'side') return Math.max(0.1, 0.95 * Math.max(smooth(0.9, 1.6, y), smooth(1.05, 1.5, Math.abs(x)) * smooth(-0.2, 0.3, y)));
     if (layout === 'front') return Math.max(0.1, 0.9 * smooth(0.5, 0.95, y) * (1 - smooth(0.45, 0.7, Math.abs(x))));
     if (layout === 'belly') return Math.max(0.1, 0.95 * smooth(1.0, 1.7, -y));
+    if (layout === 'back') return Math.max(0.1, 0.9 * smooth(0.7, 1.05, y));
     return 0.1;
   }
 
@@ -320,7 +325,7 @@ export class Skin {
         ctx.drawImage(this.masked(layout, body, (x, y) => this.white(layout, x, y)), 0, 0);
       }
     }
-    if (layout === 'head') this.masked(layout, out, (x, y) => 1 - smooth(1.01, 1.13, Math.hypot(x, y)));
+    if (layout === 'head' || layout === 'nape') this.masked(layout, out, (x, y) => 1 - smooth(1.01, 1.13, Math.hypot(x, y)));
     this.cache.set(layout, out);
     return out;
   }
@@ -369,7 +374,7 @@ function scatter(r: Rng, headOnly: boolean): Record<Layout, Spot[]> {
   const only = r.chance(0.5) ? 1 : -1;
   const ear = (s: number): Spot => [j(0.68 * s, 0.05), j(-0.75, 0.1), r.range(0.62, headOnly ? 0.75 : 0.95)];
   const head = both ? [ear(-1), ear(1)] : [ear(only)];
-  if (headOnly) return { head, side: [], curl: [], front: [], belly: [] };
+  if (headOnly) return { head, side: [], curl: [], front: [], belly: [], back: [], nape: [] };
   const big = () => r.range(0.62, 0.9);
   const small = () => r.range(0.24, 0.4);
   return {
@@ -378,6 +383,7 @@ function scatter(r: Rng, headOnly: boolean): Record<Layout, Spot[]> {
     curl: [[j(-0.75), j(-0.25), big()], [j(0), j(-0.8), big()], [j(-0.4), j(0.5), small()]],
     front: [[j(-0.95), j(0.15), r.range(0.5, 0.7)], [j(0.95), j(-0.2), r.range(0.4, 0.6)], [j(0.85), j(0.7), small()]],
     belly: [[j(-0.65), j(0.95), big()], [j(0.35), j(1), big()], [j(-0.1), j(0.1), small()]],
+    back: [[j(-0.45), j(-0.35), r.range(0.55, 0.8)], [j(0.6), j(0.3), r.range(0.35, 0.5)]], nape: [],
   };
 }
 
@@ -406,6 +412,11 @@ function stripes(g: Ctx, layout: Layout, dark: string, light: string, tabby: Tab
       stroke(g, dark, 0.11, 1.02 * s, 0.1, 0.84 * s, 0.1, 0.68 * s, 0.17);
       stroke(g, dark, 0.11, 1.0 * s, 0.42, 0.84 * s, 0.38, 0.66 * s, 0.4);
     }
+    return;
+  }
+  if (layout === 'nape') {
+    // 額の縞は、後頭部まで続く
+    for (const x of [-0.27, 0, 0.27]) stroke(g, dark, 0.14, x, -1.05, x * 1.1, -0.4, x * 0.9, x ? 0.25 : 0.5);
     return;
   }
   if (tabby === 'ticked') {
@@ -454,6 +465,12 @@ function stripes(g: Ctx, layout: Layout, dark: string, light: string, tabby: Tab
       if (classic && i > 0 && i < 5) continue;
       const [c, s] = [Math.cos(a), Math.sin(a)];
       stroke(g, dark, 0.14, c * 1.2, s * 1.2, c * 0.8 + s * 0.05, s * 0.8 - c * 0.05, c * 0.5, s * 0.5);
+    }
+  } else if (layout === 'back') {
+    stroke(g, dark, 0.24, 0, -1.5, 0.02, -0.3, 0, 0.75);
+    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) {
+      const y = -0.75 + i * 0.36;
+      stroke(g, dark, classic ? 0.18 : 0.12, 1.2 * s, y + 0.16, 0.7 * s, y - 0.02, 0.22 * s, y);
     }
   } else if (layout === 'front') {
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {

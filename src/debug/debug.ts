@@ -2,7 +2,9 @@ import { BLANK, encode, make, type AlleleSpec, type Karyotype } from '../genetic
 import { categoryOf, coatName, genotypeText, phenotype, type Pigment } from '../genetics/phenotype';
 import { AGES, drawCat, POSE_IDS, POSES, type AgeClass, type PoseId } from '../render/poses';
 import { EYE_NAMES, MARKING_NAMES, type EyeColor, type EyeWish, type Marking } from '../render/skin';
+import { drawPlace, sizeFor, type Season } from '../render/room';
 import { skinFor } from '../render/skins';
+import { corridorOf, themeOf } from '../sim/mansion';
 import { h, select } from '../ui/dom';
 
 type Spec = Partial<AlleleSpec>;
@@ -92,7 +94,7 @@ export function mountDebug(app: HTMLElement): void {
   dialog.addEventListener('close', () => { views = views.filter((v) => v.canvas.closest('dialog') !== dialog); dialog.replaceChildren(); });
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
 
-  let tab: 'coats' | 'poses' | 'build' = 'coats';
+  let tab: 'coats' | 'poses' | 'build' | 'rooms' = 'coats';
   let marking: Marking | 'auto' = 'auto';
   const wish = () => (marking === 'auto' ? undefined : marking);
   const markingSelect = (on: () => void) => select<Marking | 'auto'>('白の入り方', [['auto', 'おまかせ'],
@@ -221,7 +223,47 @@ export function mountDebug(app: HTMLElement): void {
     update();
   }
 
-  const tabs = ([['coats', '毛色一覧'], ['poses', '仕草一覧'], ['build', '組み立て']] as const).map(([id, text]) =>
+  let season: Season = 'spring';
+  let seated = true;
+  let screen: 'pc' | 'phone' = innerWidth < 600 ? 'phone' : 'pc';
+  function roomsTab(): void {
+    const places: [number, string][] = [];
+    for (let i = 0; places.length < 6; i++) if (!places.some(([, name]) => name === themeOf(i))) places.push([i, themeOf(i)]);
+    // 2 階の廊下には上りと下りの階段がある
+    places.push([corridorOf(0), '廊下(1階)'], [corridorOf(1), '廊下(2階)']);
+    const grid = h('div', { className: 'rooms' });
+    const build = () => {
+      const [w, hh] = screen === 'pc' ? [1280, 620] : [390, 590];
+      const s = sizeFor(w, hh);
+      const k = screen === 'pc' ? 1 : 2;
+      grid.dataset.screen = screen;
+      grid.replaceChildren(...places.map(([place, name]) => {
+        const canvas = h('canvas', { width: w * k, height: hh * k });
+        canvas.setAttribute('role', 'img');
+        canvas.setAttribute('aria-label', name);
+        const g = canvas.getContext('2d')!;
+        g.scale((w * k) / s.w, (w * k) / s.w);
+        const perches = drawPlace(g, s, place, 11, season);
+        // 猫が乗れる場所すべてに、1 匹ずつ乗せて見る
+        if (seated) perches.filter((p) => !p.pass).sort((p, q) => p.depth - q.depth).forEach((p, i) => {
+          g.save();
+          g.translate(p.x, p.y);
+          g.scale(0.8, 0.8);
+          const genotype = make([{ O: [1, 1] }, { K: [1, 1] }, { A: [1, 0] }, { O: [1, 0], K: [1, 0] }, { D: [1, 1] }][i % 5] as Spec);
+          drawCat(g, skinFor(phenotype(genotype), 40 + i), { pose: (p.w >= 45 ? (['side', 'loaf', 'hesoten'] as const) : (['sit', 'loaf', 'ammonite'] as const))[i % 3], t: 2, left: i % 2 === 1 });
+          g.restore();
+        });
+        return h('figure', {}, canvas, h('figcaption', {}, name));
+      }));
+    };
+    sheet.replaceChildren(h('div', { className: 'tools' },
+      select<Season>('季節', [['spring', '春'], ['summer', '夏'], ['autumn', '秋'], ['winter', '冬']], season, (v) => { season = v; build(); }),
+      select('猫', [['on', '家具に乗せる'], ['off', 'なし']], seated ? 'on' : 'off', (v) => { seated = v === 'on'; build(); }),
+      select<'pc' | 'phone'>('画面', [['pc', 'PC'], ['phone', 'スマホ縦']], screen, (v) => { screen = v; build(); })), grid);
+    build();
+  }
+
+  const tabs = ([['coats', '毛色一覧'], ['poses', '仕草一覧'], ['build', '組み立て'], ['rooms', '部屋一覧']] as const).map(([id, text]) =>
     [id, h('button', { type: 'button', onclick: () => show(id) }, text)] as const);
   function show(id: typeof tab): void {
     tab = id;
@@ -230,7 +272,7 @@ export function mountDebug(app: HTMLElement): void {
     sheet.classList.remove('poses');
     root.dataset.tab = id;
     for (const [k, b] of tabs) b.setAttribute('aria-pressed', String(k === id));
-    ({ coats, poses: posesTab, build: buildTab })[id]();
+    ({ coats, poses: posesTab, build: buildTab, rooms: roomsTab })[id]();
     dirty = true;
   }
 

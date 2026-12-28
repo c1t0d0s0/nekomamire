@@ -45,13 +45,13 @@ test('毛色を拡大し、仕草一覧へ渡せる', async ({ page }) => {
 test('すべての仕草を表示し、止めてコマ送りできる', async ({ page }, info) => {
   await page.getByRole('button', { name: '仕草一覧' }).click();
   const cards = page.locator('.poses .card');
-  expect(await cards.count()).toBe(17);
-  for (let i = 0; i < 17; i++) {
+  expect(await cards.count()).toBe(21);
+  for (let i = 0; i < 21; i++) {
     await cards.nth(i).scrollIntoViewIfNeeded();
     await expect.poll(() => blanks(page)).toBe(0);
   }
   await page.getByRole('button', { name: '一時停止' }).click();
-  const shot = () => cards.nth(16).locator('canvas').evaluate((c) => {
+  const shot = () => cards.nth(20).locator('canvas').evaluate((c) => {
     const { data } = (c as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, (c as HTMLCanvasElement).width, (c as HTMLCanvasElement).height);
     return data.reduce((a, v) => (Math.imul(a, 31) + v) | 0, 7);
   });
@@ -113,4 +113,26 @@ test('目の色、オッドアイ、肌の濃さを変えると絵が変わる',
     await expect.poll(shot).not.toBe(before);
   }
   await page.screenshot({ path: info.outputPath('eyes.png') });
+});
+
+test('部屋を季節と画面の形ごとに確認できる', async ({ page }, info) => {
+  await page.getByRole('button', { name: '部屋一覧' }).click();
+  const rooms = page.locator('.rooms canvas');
+  await expect(rooms).toHaveCount(8);
+  const all = () => rooms.evaluateAll((list) => (list as HTMLCanvasElement[]).map((c) => c.toDataURL('image/jpeg', 0.3)));
+  const spring = await all();
+  expect(new Set(spring).size).toBe(8);
+  await page.screenshot({ path: info.outputPath('rooms.png') });
+  await page.getByLabel('季節').selectOption({ label: '冬' });
+  const winter = await all();
+  // 窓のある 6 部屋は季節で変わり、廊下は変わらない
+  expect(winter.map((v, i) => v !== spring[i])).toEqual([true, true, true, true, true, true, false, false]);
+  // 家具に乗せた猫を消すと、6 部屋の絵が変わる
+  await page.getByLabel(/^猫/).selectOption({ label: 'なし' });
+  const empty = await all();
+  expect(empty.map((v, i) => v !== winter[i])).toEqual([true, true, true, true, true, true, false, false]);
+  for (const label of ['PC', 'スマホ縦']) {
+    await page.getByLabel('画面').selectOption({ label });
+    expect(await rooms.first().evaluate((c) => (c as HTMLCanvasElement).width > (c as HTMLCanvasElement).height)).toBe(label === 'PC');
+  }
 });
