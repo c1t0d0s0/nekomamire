@@ -187,7 +187,7 @@ export class Skin {
     for (let i = 0; i < 12; i++) {
       const orange = look.orange === 'full' || (look.orange === 'mosaic' && this.patch(i * 0.42 + 40, 7) > 0.5);
       const stripe = i >= 10 || (ringed && i % 3 === 1);
-      this.tail.push(look.dominantWhite || (whiteTip && i > 8) ? WHITE : this.flat(orange, stripe));
+      this.tail.push(look.dominantWhite || (whiteTip && i > 8) ? WHITE : this.smoky && !orange ? mix(this.flat(false, false), this.undercoat, Math.max(0, 0.6 - i * 0.075)) : this.flat(orange, stripe));
     }
     const dark = (x: number, y: number) => luminance(sample('head', x, y)) < 0.4;
     const muzzle = sample('head', 0, 0.42);
@@ -224,7 +224,7 @@ export class Skin {
     if (orange) return l.silver ? (l.dilute ? CAMEO_CREAM : CAMEO) : l.dilute ? CREAM : ORANGE;
     if (l.agouti) return (l.silver ? SILVER : TABBY)[l.pigment];
     const s = SOLID[l.pigment];
-    return l.silver ? [s, s, mix(s, '#eef0f1', 0.55)] : [s, s, s];
+    return [s, s, s];
   }
   /** 耳としっぽの色(ポイントでは濃くなる場所) */
   private flat(orange: boolean, stripe: boolean): string {
@@ -288,6 +288,23 @@ export class Skin {
     return this.look.point ? mix(POINT_BODY, dark, this.pointAt(layout, x, y)) : dark;
   }
 
+  /** 毛先だけに色が付き、根元の銀色がのぞく毛(スモーク)か */
+  private get smoky(): boolean { return this.look.silver && !this.look.agouti && !this.look.point && this.look.orange !== 'full' && !this.look.dominantWhite; }
+  private get undercoat(): string { return mix(SOLID[this.look.pigment], '#eef0f1', 0.78); }
+  /** 根元の銀色が見える量。胸の飾り毛、ほお、脇腹、お腹に多く、顔・背中・足先は濃いまま残る */
+  private smokeAt(layout: Layout, x: number, y: number): number {
+    const hair = (this.wobble(x * 11 + 7, y * 2.4) - 0.5) * 0.7; // 毛の流れに沿った、縦のほつれ
+    switch (layout) {
+      case 'head': return 0.72 * smooth(0.45, 1.1, Math.abs(x) * 0.75 + y * 0.55 + hair);
+      case 'front': return 0.92 * (1 - smooth(0.3, 0.95, Math.abs(x) + hair * 0.7)) * smooth(-1.05, -0.6, y) * (1 - smooth(0.3, 0.8, y));
+      case 'side': return 0.85 * smooth(-0.35, 0.65, y + hair) * (1 - smooth(0.85, 1.25, y));
+      case 'curl': return 0.8 * smooth(-0.3, 0.75, y + hair);
+      case 'belly': return 0.92 * (1 - smooth(0.45, 1, Math.hypot(x * 0.8, y) + hair * 0.6));
+      case 'back': return 0.75 * smooth(0.35, 0.95, Math.abs(x) + hair) * (1 - smooth(0.75, 1.05, y));
+      case 'nape': return 0.6 * smooth(0.4, 1, y + hair);
+    }
+  }
+
   /** ポイントの濃さ */
   private pointAt(layout: Layout, x: number, y: number): number {
     if (layout === 'head') return Math.max(0.1, 0.95 * (1 - smooth(0.35, 0.95, Math.hypot(x * 1.1, (y - 0.2) * 1.05))));
@@ -324,6 +341,12 @@ export class Skin {
       ctx.fillRect(0, 0, w, h);
     } else {
       ctx.drawImage(coat(this.look.orange === 'full'), 0, 0);
+      if (this.smoky) {
+        const [silver, b] = canvas(w, h);
+        b.fillStyle = this.undercoat;
+        b.fillRect(0, 0, w, h);
+        ctx.drawImage(this.masked(layout, silver, (x, y) => this.smokeAt(layout, x, y)), 0, 0);
+      }
       if (this.look.orange === 'mosaic') {
         ctx.drawImage(this.masked(layout, coat(true), (x, y) => this.orangeAt(layout, x, y)), 0, 0);
       }

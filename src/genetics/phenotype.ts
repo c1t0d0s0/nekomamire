@@ -1,6 +1,6 @@
 import { ja, L } from '../i18n';
 import { Rng } from '../rng';
-import { alleles, isMale, karyotype, orangeAlleles, randomGenotype } from './genotype';
+import { type AlleleSpec, alleles, isMale, karyotype, orangeAlleles, randomGenotype } from './genotype';
 
 export type Pigment = 'black' | 'blue' | 'chocolate' | 'lilac' | 'cinnamon' | 'fawn';
 export type Tabby = 'ticked' | 'mackerel' | 'classic';
@@ -125,12 +125,23 @@ export function canBreed(g: number): boolean { return karyotype(g) !== 'XXY'; }
 /** 繁殖できるオスに三毛・サビはいない */
 export function selectable(cat: Category, male: boolean): boolean { return !(male && (cat === '三毛' || cat === 'サビ')); }
 
+/** 開始画面の見本。どの毛色も、ひと目で違いがわかる典型的な姿にする */
+export const SAMPLES: Record<Category, Partial<AlleleSpec>> = {
+  黒: {}, 黒白: { K: [1, 1] }, グレー: { D: [1, 1] }, グレー白: { D: [1, 1], K: [1, 1] }, スモーク: { I: [1, 0] }, 'チョコ・シナモン系': { B: [1, 1] },
+  キジトラ: { A: [1, 0] }, キジ白: { A: [1, 0], K: [1, 1] }, サバトラ: { A: [1, 0], I: [1, 0] }, サバ白: { A: [1, 0], I: [1, 0], K: [1, 1] },
+  グレートラ: { A: [1, 0], D: [1, 1] }, 茶トラ: { O: [1, 1] }, 茶白: { O: [1, 1], K: [1, 1] }, クリーム: { O: [1, 1], D: [1, 1] },
+  三毛: { O: [1, 0], K: [1, 1] }, サビ: { O: [1, 0] }, ポイント: { C: [1, 1] }, 白: { K: [2, 0] },
+};
+/** 白い部分のある猫を選べる毛色。ほかの毛色では、見本と違って見えないように白の入らない猫を選ぶ */
+const WITH_WHITE: Category[] = ['黒白', 'グレー白', 'キジ白', 'サバ白', '茶白', '三毛', '白'];
+
 /** 指定した毛色になる遺伝子型を、頻度に従って引く。見えない遺伝子もその頻度に従う */
 export function genotypeFor(cat: Category, male: boolean, rng: Rng): number {
   if (!selectable(cat, male)) throw new Error(`オスの${cat}は選べません`);
   for (let i = 0; i < 1_000_000; i++) {
     const g = randomGenotype(male ? 'XY' : 'XX', rng);
-    if (categoryOf(phenotype(g)) === cat) return g;
+    const look = phenotype(g);
+    if (categoryOf(look) === cat && (!look.white || WITH_WHITE.includes(cat))) return g;
   }
   throw new Error(`${cat}の猫を用意できませんでした`);
 }

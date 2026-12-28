@@ -1,6 +1,6 @@
 import { L, many, term } from '../i18n';
-import { CATEGORIES, categoryOf, genotypeFor, phenotype, selectable, type Category } from '../genetics/phenotype';
-import { randomGenotype } from '../genetics/genotype';
+import { CATEGORIES, categoryOf, genotypeFor, phenotype, SAMPLES, selectable } from '../genetics/phenotype';
+import { make, randomGenotype } from '../genetics/genotype';
 import { skinFor } from '../render/skins';
 import { Rng } from '../rng';
 import { portrait } from './cats';
@@ -36,7 +36,7 @@ export function mountSetup(app: HTMLElement, o: { onStart(cats: { genotype: numb
   for (const m of [false, true]) for (const cat of CATEGORIES) {
     if (!selectable(cat, m)) continue;
     samples.set(`${m}${cat}`, h('button', { type: 'button', onclick: () => { add(genotypeFor(cat, m, rng), m); render(); } },
-      portrait(skinFor(phenotype(genotypeFor(cat as Category, m, new Rng(3))), 7), { w: 74, h: 70 }), h('span', {}, term(cat))));
+      portrait(skinFor(phenotype(make(SAMPLES[cat])), 7), { w: 74, h: 70 }), h('span', {}, term(cat))));
   }
   const sexes = [false, true].map((m) => button(m ? L('オスを迎える', 'Add males') : L('メスを迎える', 'Add females'), () => { male = m; render(); }));
 

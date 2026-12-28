@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { BLANK, breed, decode, encode, isMale, karyotype, type AlleleSpec } from '../src/genetics/genotype';
-import { CATEGORIES, categoryOf, coatName, genotypeFor, phenotype, selectable } from '../src/genetics/phenotype';
+import { BLANK, breed, decode, encode, isMale, karyotype, make, type AlleleSpec } from '../src/genetics/genotype';
+import { CATEGORIES, categoryOf, coatName, genotypeFor, phenotype, SAMPLES, selectable } from '../src/genetics/phenotype';
 import { eyesOf } from '../src/render/skin';
 import { Rng } from '../src/rng';
 import { randomGenotype } from '../src/genetics/genotype';
@@ -58,10 +58,17 @@ test('オスの三毛・サビは XXY だけ', () => {
 });
 test('選んだ毛色の猫を用意できる', () => {
   const r = new Rng(3);
+  const white = ['黒白', 'グレー白', 'キジ白', 'サバ白', '茶白', '三毛'];
+  expect(new Set(CATEGORIES.map((c) => coatName(phenotype(make(SAMPLES[c]))))).size).toBe(CATEGORIES.length);
+  for (const c of CATEGORIES) {
+    const look = phenotype(make(SAMPLES[c]));
+    expect([categoryOf(look), look.white > 0]).toEqual([c, white.includes(c)]);
+  }
   for (const c of CATEGORIES) for (const male of [true, false]) {
     if (!selectable(c, male)) { expect(() => genotypeFor(c, male, r)).toThrow(); continue; }
     const g = genotypeFor(c, male, r);
     expect(categoryOf(phenotype(g))).toBe(c);
+    if (c !== '白') expect(phenotype(g).white > 0).toBe(white.includes(c)); // 選んだ猫が見本と違って見えない
     expect(isMale(g)).toBe(male);
     expect(coatName(phenotype(g))).not.toContain('undefined');
   }
