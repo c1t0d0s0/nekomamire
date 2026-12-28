@@ -1,0 +1,117 @@
+import { Rng } from '../rng';
+import { alleles, isMale, karyotype, orangeAlleles, randomGenotype } from './genotype';
+
+export type Pigment = 'black' | 'blue' | 'chocolate' | 'lilac' | 'cinnamon' | 'fawn';
+export type Tabby = 'ticked' | 'mackerel' | 'classic';
+export interface Look {
+  dominantWhite: boolean;
+  pigment: Pigment;
+  dilute: boolean;
+  /** none = 黒系だけ、full = 茶系だけ、mosaic = サビ・三毛 */
+  orange: 'none' | 'full' | 'mosaic';
+  /** 黒系の毛に縞が出るか。茶系の毛には常に縞が出る */
+  agouti: boolean;
+  tabby: Tabby;
+  silver: boolean;
+  point: boolean;
+  /** 白斑の遺伝子の数 */
+  white: 0 | 1 | 2;
+}
+
+export function phenotype(g: number): Look {
+  const k = alleles(g, 'K');
+  const has = (l: 'A' | 'Ti' | 'I') => alleles(g, l).includes(1);
+  const both = (l: 'D' | 'Mc' | 'C') => alleles(g, l).every((x) => x === 1);
+  const b = Math.min(...alleles(g, 'B')); // B > b > bl
+  const dilute = both('D');
+  const o = orangeAlleles(g);
+  return {
+    dominantWhite: k.includes(2),
+    pigment: (dilute ? ['blue', 'lilac', 'fawn'] : ['black', 'chocolate', 'cinnamon'])[b] as Pigment,
+    dilute,
+    orange: o.every((x) => x === 1) ? 'full' : o.includes(1) ? 'mosaic' : 'none',
+    agouti: has('A'),
+    tabby: has('Ti') ? 'ticked' : both('Mc') ? 'classic' : 'mackerel',
+    silver: has('I'),
+    point: both('C'),
+    white: k.filter((x) => x === 1).length as 0 | 1 | 2,
+  };
+}
+
+/** 統計と開始画面で使う毛色の分類 */
+export const CATEGORIES = [
+  '黒', '黒白', 'グレー', 'グレー白', 'スモーク', 'チョコ・シナモン系', 'キジトラ', 'キジ白', 'サバトラ', 'サバ白',
+  'グレートラ', '茶トラ', '茶白', 'クリーム', '三毛', 'サビ', 'ポイント', '白',
+] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+export function categoryOf(l: Look): Category {
+  if (l.dominantWhite) return '白';
+  if (l.point) return 'ポイント';
+  if (l.orange === 'mosaic') return l.white ? '三毛' : 'サビ';
+  if (l.orange === 'full') return l.dilute ? 'クリーム' : l.white ? '茶白' : '茶トラ';
+  if (l.pigment !== 'black' && l.pigment !== 'blue') return 'チョコ・シナモン系';
+  if (l.agouti) {
+    if (l.silver) return l.white ? 'サバ白' : 'サバトラ';
+    if (l.pigment === 'blue') return 'グレートラ';
+    return l.white ? 'キジ白' : 'キジトラ';
+  }
+  if (l.silver) return 'スモーク';
+  if (l.pigment === 'blue') return l.white ? 'グレー白' : 'グレー';
+  return l.white ? '黒白' : '黒';
+}
+
+const PIGMENT_JA: Record<Pigment, string> = {
+  black: '黒', blue: 'グレー', chocolate: 'チョコ', lilac: 'ライラック', cinnamon: 'シナモン', fawn: 'フォーン',
+};
+export const TABBY_JA: Record<Tabby, string> = { ticked: 'ティックド', mackerel: 'マッカレル', classic: 'クラシック' };
+
+/** 詳しい毛色名 */
+export function coatName(l: Look): string {
+  if (l.dominantWhite) return '白';
+  const white = ['', '+白少なめ', '+白多め'][l.white];
+  const shape = l.tabby === 'mackerel' ? '' : `(${TABBY_JA[l.tabby]})`;
+  if (l.point) {
+    const base = l.orange === 'full' ? (l.dilute ? 'クリーム' : 'フレーム')
+      : (l.pigment === 'black' ? 'シール' : l.pigment === 'blue' ? 'ブルー' : PIGMENT_JA[l.pigment]);
+    const tortie = l.orange === 'mosaic' ? 'トーティ' : '';
+    return `${base}${tortie}${l.agouti && l.orange !== 'full' ? 'リンクス' : ''}${l.silver ? 'シルバー' : ''}ポイント${white}`;
+  }
+  const silver = l.silver ? 'シルバー' : '';
+  if (l.orange === 'full') return `${silver}${l.dilute ? 'クリームトラ' : '茶トラ'}${shape}${white}`;
+  if (l.orange === 'mosaic') {
+    const tone = { black: '', blue: 'パステル', chocolate: 'チョコ', lilac: 'ライラック', cinnamon: 'シナモン', fawn: 'フォーン' }[l.pigment];
+    return `${tone}${silver}${l.agouti ? '縞' : ''}${l.white ? '三毛' : 'サビ'}${shape}${l.white ? ['', '(白少なめ)', '(白多め)'][l.white] : ''}`;
+  }
+  if (l.agouti) {
+    const base = l.pigment === 'black' ? (l.silver ? 'サバトラ' : 'キジトラ') : `${PIGMENT_JA[l.pigment]}${silver}トラ`;
+    return `${base}${shape}${white}`;
+  }
+  return `${PIGMENT_JA[l.pigment]}${l.silver ? 'スモーク' : ''}${white}`;
+}
+
+export function canBreed(g: number): boolean { return karyotype(g) !== 'XXY'; }
+/** 繁殖できるオスに三毛・サビはいない */
+export function selectable(cat: Category, male: boolean): boolean { return !(male && (cat === '三毛' || cat === 'サビ')); }
+
+/** 指定した毛色になる遺伝子型を、頻度に従って引く。見えない遺伝子もその頻度に従う */
+export function genotypeFor(cat: Category, male: boolean, rng: Rng): number {
+  if (!selectable(cat, male)) throw new Error(`オスの${cat}は選べません`);
+  for (let i = 0; i < 1_000_000; i++) {
+    const g = randomGenotype(male ? 'XY' : 'XX', rng);
+    if (categoryOf(phenotype(g)) === cat) return g;
+  }
+  throw new Error(`${cat}の猫を用意できませんでした`);
+}
+
+export function genotypeText(g: number): string {
+  const show = (l: Parameters<typeof alleles>[1], names: string[], order: number[]) =>
+    alleles(g, l).sort((x, y) => order.indexOf(x) - order.indexOf(y)).map((x) => names[x]).join('/');
+  const o = orangeAlleles(g).map((x) => (x ? 'O' : 'o')).sort();
+  return [
+    `X: ${o.join('/')}${isMale(g) ? '/Y' : ''}`, `KIT: ${show('K', ['w', 'ws', 'W'], [2, 1, 0])}`,
+    `A: ${show('A', ['a', 'A'], [1, 0])}`, `B: ${show('B', ['B', 'b', 'bl'], [0, 1, 2])}`,
+    `D: ${show('D', ['D', 'd'], [0, 1])}`, `Ti: ${show('Ti', ['+', 'Ti'], [1, 0])}`,
+    `Mc: ${show('Mc', ['Mc', 'mc'], [0, 1])}`, `C: ${show('C', ['C', 'cs'], [0, 1])}`, `I: ${show('I', ['i', 'I'], [1, 0])}`,
+  ].join('  ');
+}

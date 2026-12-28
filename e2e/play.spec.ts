@@ -1,0 +1,235 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+const errors = new WeakMap<Page, string[]>();
+test.beforeEach(async ({ page }) => {
+  const list: string[] = [];
+  errors.set(page, list);
+  page.on('pageerror', (e) => list.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('404')) list.push(m.text()); });
+});
+test.afterEach(async ({ page }) => {
+  expect(errors.get(page)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+async function begin(page: Page): Promise<void> {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'この猫たちではじめる' }).click();
+  await expect(page.locator('.when')).toContainText('10匹 / 1部屋');
+}
+/** 保存データを書き換えて、days 日ぶん(最速で)留守にしたことにする */
+async function away(page: Page, days: number): Promise<void> {
+  await page.getByRole('button', { name: '一時停止' }).click();
+  const save = await page.evaluate(() => localStorage.getItem('nekomamire')!);
+  const d = JSON.parse(save);
+  d.paused = false;
+  d.speed = 365 / 60;
+  d.at = Date.now() - (days / d.speed) * 1000;
+  await page.goto('/?debug'); // 書き換えている間に自動保存されないよう、いったん離れる
+  await page.evaluate((t) => localStorage.setItem('nekomamire', t), JSON.stringify(d));
+  await page.goto('/');
+}
+
+test('最初の猫を選んではじめ、続きから再開できる', async ({ page }, info) => {
+  await page.goto('/');
+  await expect(page.locator('.roster button')).toHaveCount(10);
+  await page.screenshot({ path: info.outputPath('setup.png') });
+  await page.getByRole('button', { name: '全部はずす' }).click();
+  const start = page.getByRole('button', { name: 'この猫たちではじめる' });
+  await expect(start).toBeDisabled();
+  await page.locator('.palette').getByRole('button', { name: '三毛' }).click();
+  await expect(page.locator('.roster')).toContainText('メス 三毛');
+  await page.getByRole('button', { name: 'オスを迎える' }).click();
+  await expect(page.locator('.palette').getByRole('button', { name: '三毛' })).toHaveCount(0);
+  await page.locator('.palette').getByRole('button', { name: '茶トラ' }).click();
+  await expect(page.locator('.setup')).toContainText('3組以上がおすすめ');
+  await start.click();
+  await expect(page.locator('.when')).toContainText('2匹 / 1部屋');
+  await page.getByRole('button', { name: '一時停止' }).click();
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: info.outputPath('room.png') });
+  const day = await page.locator('.when strong').textContent();
+  await page.reload();
+  await expect(page.locator('.when')).toContainText('2匹');
+  await expect(page.locator('.when strong')).toHaveText(day!);
+  await expect(page.getByRole('button', { name: '時間を進める' })).toBeVisible();
+});
+
+test('速さを両端まで変えられる', async ({ page }) => {
+  await begin(page);
+  const range = page.getByLabel('時間の速さ');
+  await range.fill('0');
+  await expect(page.locator('.speed')).toContainText('1か月 = 1日');
+  await range.fill('1');
+  await expect(page.locator('.speed')).toContainText('1年 = 1分');
+  await expect(page.locator('.when strong')).not.toHaveText(/^0年0か月/, { timeout: 15_000 });
+});
+
+test('留守の間も時間が進み、部屋や猫を見て回れる', async ({ page }, info) => {
+  await begin(page);
+  await away(page, 365 * 9);
+  await expect(page.getByRole('dialog')).toContainText('留守の間に');
+  await expect(page.locator('.when strong')).toHaveText(/^9年/);
+  await page.screenshot({ path: info.outputPath('back.png') });
+  await page.getByRole('dialog').getByRole('button', { name: '閉じる' }).click();
+  await page.getByRole('button', { name: '一時停止' }).click();
+  await page.getByRole('button', { name: '館内図' }).click();
+  await page.screenshot({ path: info.outputPath('map.png') });
+  await page.getByRole('dialog').getByRole('button', { name: /^102号/ }).click();
+  await expect(page.locator('.plate')).toContainText('102号室');
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: info.outputPath('room.png') });
+  await page.getByRole('button', { name: '前の部屋へ' }).click();
+  await expect(page.locator('.plate')).toContainText('101号室');
+  // 長いお知らせでも横にはみ出さない
+  await page.locator('.news').evaluate((e) => { e.textContent = 'お知らせの長い文'.repeat(12); });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.locator('.room').press('ArrowRight');
+  await expect(page.locator('.plate')).toContainText('102号室');
+  // 猫のいる場所を探して押す
+  const box = (await page.locator('.room').boundingBox())!;
+  const aside = page.locator('aside');
+  for (let i = 0; i < 60 && !(await aside.isVisible()); i++) {
+    await page.mouse.click(box.x + box.width * (0.1 + ((i * 0.37) % 0.7)), box.y + box.height * (0.6 + ((i * 0.23) % 0.35)));
+  }
+  await expect(aside).toContainText('遺伝子型');
+  await aside.getByRole('button', { name: '追いかける' }).click();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: info.outputPath('panel.png') });
+  await aside.getByRole('button', { name: '家系図' }).click();
+  await expect(page.getByRole('dialog', { name: '家系図' })).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: '閉じる' }).click();
+  await page.getByRole('button', { name: '館内図' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^1階/ }).click();
+  await expect(page.locator('.plate')).toContainText('1階の廊下');
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: info.outputPath('corridor.png') });
+});
+
+test('20年後に統計を表示する', async ({ page }, info) => {
+  await begin(page);
+  await away(page, 365 * 25);
+  const dialog = page.getByRole('dialog', { name: '20年後の猫まみれ' });
+  await expect(dialog).toBeVisible();
+  const total = Number((await dialog.locator('.lead b').textContent())!.replace('匹', ''));
+  for (const axis of ['coat', 'sex', 'age']) {
+    const n = await dialog.locator(`[data-axis=${axis}] .row b`).allTextContents();
+    expect(n.reduce((a, t) => a + parseInt(t), 0)).toBe(total);
+  }
+  await page.screenshot({ path: info.outputPath('stats.png') });
+  await dialog.evaluate((d) => d.scrollTo(0, d.scrollHeight * 0.45));
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: info.outputPath('stats2.png') });
+  await dialog.locator('[data-axis=coat] .row').first().click();
+  await expect(page.getByRole('dialog').last()).toContainText('匹)');
+  await page.getByRole('dialog').last().locator('.cat').first().click();
+  await expect(page.locator('aside')).toContainText('両親');
+  await expect(page.getByRole('button', { name: '20年たちました' })).toBeDisabled();
+  await page.reload();
+  await expect(page.locator('.when strong')).toHaveText('20年0か月目');
+});
+
+test('家系図をツリーでたどれる', async ({ page }, info) => {
+  await begin(page);
+  await away(page, 365 * 25);
+  const stats = page.getByRole('dialog', { name: '20年後の猫まみれ' });
+  await stats.locator('section', { has: page.getByRole('heading', { name: '家系図' }) }).locator('.cat').first().click();
+  const tree = page.getByRole('dialog', { name: '家系図' });
+  const self = tree.locator('.kin.self');
+  const drawn = async () => {
+    await expect(tree.locator('.kin .face:empty')).toHaveCount(0, { timeout: 15_000 });
+    // 絵が本当に描かれている
+    expect(await self.locator('canvas').evaluate((c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.some((v) => v > 0))).toBe(true);
+  };
+  await expect(self).toBeInViewport({ ratio: 1 });
+  await drawn();
+  await page.screenshot({ path: info.outputPath('tree-founder.png') });
+  await tree.getByRole('button', { name: '閉じる' }).click();
+
+  await stats.getByRole('button', { name: '最後に生まれた猫からたどる' }).click();
+  await expect(self).toBeInViewport({ ratio: 1 });
+  await expect(tree.getByRole('button', { name: '子孫をすべて開く' })).toBeDisabled();
+  await drawn();
+  await page.screenshot({ path: info.outputPath('tree-last.png') });
+  // 先祖へのぼっていくと、その猫が中心になる
+  for (let i = 0; i < 3; i++) {
+    const before = await tree.locator('.focus').textContent();
+    const parent = await self.evaluate((e) => {
+      const y = e.getBoundingClientRect().top;
+      const above = [...document.querySelectorAll('.kin')].filter((k) => k.getBoundingClientRect().bottom < y);
+      const near = above.sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top)[0] as HTMLElement | undefined;
+      near?.click();
+      return Boolean(near);
+    });
+    if (!parent) break;
+    await expect(tree.locator('.focus')).not.toHaveText(before!);
+    await expect(self).toBeInViewport({ ratio: 1 });
+  }
+  await drawn();
+  await page.screenshot({ path: info.outputPath('tree-middle.png') });
+  const twig = tree.locator('.twig[aria-expanded=true]').last();
+  const label = await twig.getAttribute('aria-label');
+  const same = tree.getByRole('button', { name: label!, exact: true });
+  await twig.evaluate((e: HTMLElement) => e.click());
+  await expect(same).toHaveAttribute('aria-expanded', 'false');
+  await tree.getByRole('button', { name: '子孫をすべて開く' }).click();
+  await tree.getByRole('button', { name: '縮小' }).click();
+  await tree.getByRole('button', { name: '縮小' }).click();
+  await drawn();
+  await page.screenshot({ path: info.outputPath('tree-all.png') });
+  // 横に動かすと、続きの猫が描かれる
+  const forest = tree.locator('.forest');
+  await forest.evaluate((e) => e.scrollTo(0, 0));
+  await expect(tree.locator('.kin').first()).toBeVisible();
+  await expect(tree.locator('.kin .face:empty')).toHaveCount(0, { timeout: 15_000 });
+  await tree.getByRole('button', { name: 'この猫を見る' }).click();
+  await expect(page.locator('aside')).toContainText('遺伝子型');
+});
+
+test('書き出し、やり直し、読み込みができる', async ({ page }, info) => {
+  await begin(page);
+  await away(page, 365 * 4);
+  await page.getByRole('dialog').getByRole('button', { name: '閉じる' }).click();
+  await page.getByRole('button', { name: '一時停止' }).click();
+  const count = await page.locator('.when span').textContent();
+  await page.getByRole('button', { name: 'メニュー' }).click();
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'ファイルに書き出す' }).click()]);
+  const path = info.outputPath('save.json');
+  await file.saveAs(path);
+  await page.getByRole('button', { name: 'メニュー' }).click();
+  await page.getByRole('button', { name: '毛色図鑑' }).click();
+  await expect(page.getByRole('dialog', { name: '毛色図鑑' })).toContainText('三毛とサビ');
+  await page.screenshot({ path: info.outputPath('guide.png') });
+  await page.getByRole('dialog').getByRole('button', { name: '閉じる' }).click();
+  await page.getByRole('button', { name: 'メニュー' }).click();
+  await page.getByRole('button', { name: '最初からやり直す' }).click();
+  await page.getByRole('button', { name: '消してやり直す' }).click();
+  await expect(page.locator('.setup')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('nekomamire'))).toBeNull();
+  await page.locator('input[type=file]').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{') });
+  await expect(page.getByRole('dialog')).toContainText('読み込めませんでした');
+  await page.getByRole('dialog').getByRole('button', { name: '閉じる' }).click();
+  await page.locator('input[type=file]').setInputFiles({ name: 's.json', mimeType: 'application/json', buffer: await readFile(path) });
+  await expect(page.locator('.when span')).toHaveText(count!);
+  await page.reload();
+  await expect(page.locator('.when span')).toHaveText(count!);
+});
+
+test('壊れた記録は消さずに知らせ、保存できないときも知らせる', async ({ page }) => {
+  await page.addInitScript(() => { if (!sessionStorage.getItem('x')) { localStorage.setItem('nekomamire', 'こわれた'); sessionStorage.setItem('x', '1'); } });
+  await page.goto('/');
+  await expect(page.locator('.banner')).toContainText('前回の続きを読み込めませんでした');
+  expect(await page.evaluate(() => localStorage.getItem('nekomamire'))).toBe('こわれた');
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('full'); }; });
+  await page.getByRole('button', { name: 'この猫たちではじめる' }).click();
+  await expect(page.locator('.banner')).toContainText('保存できません');
+});
+
+test('別のタブで開いたら、前のタブは止まる', async ({ page, context }) => {
+  await begin(page);
+  const other = await context.newPage();
+  await other.goto('/');
+  await expect(other.locator('.when')).toContainText('10匹');
+  await expect(page.locator('.banner')).toContainText('別のタブ');
+  await expect(other.locator('.banner')).toBeHidden();
+});

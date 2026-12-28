@@ -1,0 +1,81 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/** 見えている canvas のうち、何も描かれていないものの数 */
+const blanks = (page: Page) => page.locator('main canvas').evaluateAll((list) => (list as HTMLCanvasElement[]).filter((c) => {
+  const b = c.getBoundingClientRect();
+  if (b.bottom < 0 || b.top > innerHeight) return false;
+  const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+  return !d.some((v, i) => i % 4 === 3 && v > 200);
+}).length);
+
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('favicon')) errors.push(m.text()); });
+  (page as Page & { errors?: string[] }).errors = errors;
+  await page.goto('/?debug');
+});
+test.afterEach(async ({ page }) => {
+  expect((page as Page & { errors?: string[] }).errors).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+for (const name of ['白斑なし', '白少なめ', '白多め']) {
+  test(`すべての毛色を表示する(${name})`, async ({ page }, info) => {
+    await page.getByRole('button', { name, exact: true }).click();
+    const titles = page.locator('.sheet h2');
+    expect(await titles.count()).toBe(7);
+    for (let k = 0; k < 7; k++) {
+      await titles.nth(k).evaluate((e) => e.scrollIntoView({ block: 'start' }));
+      await expect.poll(() => blanks(page)).toBe(0);
+    }
+    await page.getByRole('button', { name: '一時停止' }).click();
+    await page.screenshot({ path: info.outputPath('coats.png') });
+  });
+}
+test('毛色を拡大し、仕草一覧へ渡せる', async ({ page }) => {
+  await page.locator('button.card').first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button', { name: '模様を引き直す' }).click();
+  await page.getByRole('button', { name: 'この毛色で仕草を見る' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.locator('.poses')).toBeVisible();
+});
+
+test('すべての仕草を表示し、止めてコマ送りできる', async ({ page }, info) => {
+  await page.getByRole('button', { name: '仕草一覧' }).click();
+  const cards = page.locator('.poses .card');
+  expect(await cards.count()).toBe(17);
+  for (let i = 0; i < 17; i++) {
+    await cards.nth(i).scrollIntoViewIfNeeded();
+    await expect.poll(() => blanks(page)).toBe(0);
+  }
+  await page.getByRole('button', { name: '一時停止' }).click();
+  const shot = () => cards.nth(16).locator('canvas').evaluate((c) => {
+    const { data } = (c as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, (c as HTMLCanvasElement).width, (c as HTMLCanvasElement).height);
+    return data.reduce((a, v) => (Math.imul(a, 31) + v) | 0, 7);
+  });
+  await page.waitForTimeout(100);
+  const before = await shot();
+  await page.waitForTimeout(150);
+  expect(await shot()).toBe(before);
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'コマ送り' }).click();
+  await expect.poll(shot).not.toBe(before);
+  await page.screenshot({ path: info.outputPath('poses.png'), fullPage: true });
+});
+
+test('遺伝子型から毛色名が変わる', async ({ page }, info) => {
+  await page.getByRole('button', { name: '組み立て' }).click();
+  await expect(page.locator('#coat-name')).toHaveText('縞三毛(白少なめ)');
+  await page.getByLabel('KIT(白)').selectOption({ label: 'w/W' });
+  await expect(page.locator('#coat-name')).toHaveText('白');
+  await page.getByLabel('KIT(白)').selectOption({ label: 'w/w' });
+  await page.getByLabel('性別').selectOption({ label: 'オス' });
+  await page.getByLabel('O(オレンジ)').selectOption({ label: 'O/Y' });
+  await expect(page.locator('#coat-name')).toHaveText('茶トラ');
+  for (const age of ['子猫', '高齢猫', '成猫']) {
+    await page.getByLabel('年齢').selectOption({ label: age });
+    await expect.poll(() => blanks(page)).toBe(0);
+  }
+  await page.screenshot({ path: info.outputPath('build.png') });
+});

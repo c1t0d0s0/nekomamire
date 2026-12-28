@@ -1,0 +1,182 @@
+import { HEAD_H, HEAD_W, silhouette, tailPoint, type Bones } from './bones';
+import { REACH, type Skin } from './skin';
+
+export type Ctx = CanvasRenderingContext2D;
+const { sin, PI, abs } = Math;
+const TAU = PI * 2;
+/** 輪郭線の太さ */
+const LINE = 2.1;
+
+export type Eyes = 'open' | 'closed' | 'happy' | 'half' | 'wide';
+export interface Face { eyes?: Eyes; mouth?: 'w' | 'open' | 'tongue'; look?: [number, number]; down?: boolean }
+export type AgeClass = 'kitten' | 'adult' | 'senior';
+
+export function line(g: Ctx, path: Path2D, width: number, color: string): void {
+  g.strokeStyle = color; g.lineWidth = width; g.lineJoin = g.lineCap = 'round';
+  g.stroke(path);
+}
+
+/** 足の輪郭。付け根は開いたままにして、体に溶け込ませる */
+function limbPath(l: number[], from = 0): Path2D {
+  const [x, y, r, fx, fy, fr] = l;
+  const a = Math.atan2(fy - y, fx - x);
+  const [nx, ny] = [-sin(a), Math.cos(a)];
+  const [sx, sy, sr] = [x + (fx - x) * from, y + (fy - y) * from, r + (fr - r) * from];
+  const p = new Path2D();
+  p.moveTo(sx + nx * sr, sy + ny * sr);
+  p.lineTo(fx + nx * fr, fy + ny * fr);
+  p.arc(fx, fy, fr, a + PI / 2, a - PI / 2, true);
+  p.lineTo(sx - nx * sr, sy - ny * sr);
+  return p;
+}
+
+/** 骨組みに毛皮を着せて描く。between は小物の手前側で、箱から出した前足だけがその上に来る */
+export function drawBody(g: Ctx, skin: Skin, b: Bones, face: Face, age: AgeClass, t: number, between?: () => void): void {
+  const outline = skin.outline;
+  const shape = silhouette(b);
+  // 模様は体全体で 1 枚。部位ごとに分けないので、つなぎ目ができない
+  const coat = (clip: Path2D) => {
+    g.save();
+    g.clip(clip);
+    g.fillStyle = skin.base;
+    g.fillRect(-150, -150, 300, 160);
+    for (const c of b.coats) {
+      const [x, y, rx, ry, rot] = c.frame;
+      const [ex, ey] = REACH[c.layout];
+      g.save();
+      g.globalAlpha *= c.alpha;
+      g.translate(x, y); g.rotate(rot); g.scale(Math.sign(rx) || 1, 1);
+      g.drawImage(skin.texture(c.layout), -abs(rx) * ex, -ry * ey, abs(rx) * ex * 2, ry * ey * 2);
+      g.restore();
+    }
+    g.restore();
+  };
+  const limb = (l: number[]) => {
+    if (l[7]) coat(limbPath(l)); // 体の前に出した足だけ、顔や小物の上から塗り直す
+    line(g, limbPath(l, 1 - l[6]), LINE, outline);
+  };
+
+  // 奥の足は胴の後ろに置き、少し暗くして左右を見分けられるようにする
+  for (const l of b.legs) {
+    if (l[8] <= 0.5) continue;
+    const p = limbPath(l);
+    line(g, p, LINE * 2, outline);
+    coat(p);
+    g.fillStyle = 'rgba(60,40,60,.2)';
+    g.fill(p);
+  }
+  line(g, shape, LINE * 2, outline);
+  coat(shape);
+  const tail = (over: boolean) => {
+    const n = 24;
+    const start = over ? 2 : 3;
+    const w = b.tail[8];
+    const seg = (from: number, to: number) => {
+      const p = new Path2D();
+      for (let i = from; i < to; i++) p.lineTo(...tailPoint(b.tail, i / n));
+      p.lineTo(...tailPoint(b.tail, to / n));
+      return p;
+    };
+    if (over) line(g, seg(start + 2, n), w + LINE * 2, outline);
+    g.save();
+    if (!over) g.clip(shape);
+    for (let i = start; i < n; i++) {
+      g.globalAlpha = (over ? 1 : b.tail[9] > 0 ? 0 : 1) * Math.min(1, (i - start + 1) / 4) * alpha;
+      g.strokeStyle = skin.tail[Math.floor((i / n) * 12)];
+      g.lineWidth = w + (over ? 0 : 1.5);
+      g.lineCap = i === n - 1 ? 'round' : 'butt';
+      g.stroke(seg(i, Math.min(n, i + 1.5)));
+    }
+    g.restore();
+  };
+  const alpha = g.globalAlpha;
+  tail(false);
+  for (const l of b.legs) if (!l[7] && l[8] <= 0.5 && l[6] > 0.02) limb(l);
+  if (b.tail[9] > 0.5) tail(true);
+  drawHead(g, skin, b, face, age, t, shape);
+  for (const l of b.legs) if (l[7] === 1) limb(l);
+  between?.();
+  for (const l of b.legs) if (l[7] === 2) limb(l);
+}
+
+const EAR = 'M-11 3 Q-5 -9 4.6 -20.6 Q6.4 -22.4 7.6 -20 Q11.6 -9 7 8 Z';
+const INNER = 'M-3.5 -3 Q0 -9 5.2 -15.2 Q8.4 -7 7 1 Z';
+
+function drawHead(g: Ctx, skin: Skin, b: Bones, o: Face, age: AgeClass, t: number, shape: Path2D): void {
+  const [x, y, rot, s] = b.head;
+  const pose = () => { g.translate(x, y); g.rotate(rot); g.scale(s, s); };
+  const [ex, ey] = REACH.head;
+  const fur = () => {
+    g.drawImage(skin.texture('head'), -HEAD_W * ex, -HEAD_H * ey, HEAD_W * ex * 2, HEAD_H * ey * 2);
+  };
+  // 頭の毛色は、首のあたりで体の毛色へ溶けていく
+  g.save(); g.clip(shape); pose(); fur(); g.restore();
+  g.save();
+  pose();
+  const twitch = sin(t * 1.3 + skin.seed) > 0.97 ? sin(t * 40) * 0.12 : 0;
+  for (const side of [-1, 1]) {
+    g.save();
+    g.translate(15.5 * side, -14);
+    g.scale(side, 1);
+    g.rotate(twitch);
+    const ear = new Path2D(EAR);
+    line(g, ear, (LINE * 2) / s, skin.outline);
+    g.fillStyle = skin.ears[side < 0 ? 0 : 1];
+    g.fill(ear);
+    if (!o.down) { g.fillStyle = '#f0b3aa'; g.fill(new Path2D(INNER)); }
+    g.restore();
+  }
+  g.save();
+  const skull = new Path2D();
+  skull.ellipse(0, 0, HEAD_W - 0.4, HEAD_H, 0, 0, TAU);
+  g.clip(skull); fur();
+  g.restore();
+  if (!o.down) drawFace(g, skin, o, age, t);
+  g.restore();
+}
+
+function drawFace(g: Ctx, skin: Skin, o: Face, age: AgeClass, t: number): void {
+  const ink = skin.darkFace ? '#f3e6d6' : '#4a3a36';
+  const mouthInk = skin.darkMuzzle ? '#f3e6d6' : '#4a3a36';
+  const [lx, ly] = o.look ?? [0, 0];
+  let eyes: Eyes = o.eyes ?? 'open';
+  if (sin(t * 0.9 + skin.seed) > 0.985 && eyes !== 'happy') eyes = 'closed';
+  if (age === 'senior' && eyes === 'open') eyes = 'half';
+  for (const side of [-1, 1]) {
+    const [cx, cy] = [12.5 * side + lx, 2 + ly];
+    if (eyes === 'closed' || eyes === 'happy') {
+      const d = eyes === 'happy' ? -4 : 4;
+      line(g, new Path2D(`M${cx - 4.6} ${cy + (d < 0 ? 2 : 0)} q4.6 ${d * 1.4} 9.2 0`), 1.9, ink);
+      continue;
+    }
+    const [rx, ry] = eyes === 'wide' ? [5.8, 6.4] : age === 'kitten' ? [5.4, 6] : [4.9, 5.5];
+    const eye = new Path2D();
+    eye.ellipse(cx, cy, rx, ry, 0, 0, TAU);
+    g.save();
+    if (eyes === 'half') { const c = new Path2D(); c.rect(cx - 9, cy - 1.4, 18, 12); g.clip(c); }
+    g.fillStyle = skin.eyes[side < 0 ? 0 : 1];
+    g.fill(eye);
+    g.fillStyle = '#2d2321';
+    g.beginPath();
+    g.ellipse(cx + lx * 0.2, cy + ly * 0.3, eyes === 'wide' ? 4.6 : 3.6, eyes === 'wide' ? 5.3 : 4.6, 0, 0, TAU);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.arc(cx + 1.5, cy - (eyes === 'half' ? -0.4 : 2), 1.4, 0, TAU);
+    g.fill();
+    line(g, eye, 1.3, skin.darkFace ? '#1f1918' : '#4a3a36');
+    g.restore();
+    if (eyes === 'half') line(g, new Path2D(`M${cx - 5.2} ${cy - 1.3} h10.4`), 1.8, ink);
+  }
+  g.fillStyle = 'rgba(240,120,110,.24)';
+  for (const side of [-1, 1]) { g.beginPath(); g.ellipse(20 * side + lx, 10.5 + ly, 4.2, 2.6, 0, 0, TAU); g.fill(); }
+
+  const [mx, my] = [lx * 1.25, 8 + ly * 1.2];
+  if (o.mouth === 'open' || o.mouth === 'tongue') {
+    g.fillStyle = o.mouth === 'open' ? '#c9605c' : '#ee8d8b';
+    g.beginPath(); g.ellipse(mx, my + 5.2, o.mouth === 'open' ? 3.4 : 2.6, 3.6, 0, 0, TAU); g.fill();
+  }
+  line(g, new Path2D(`M${mx - 4.6} ${my + 2.4} q2.3 3.2 4.6 0 q2.3 3.2 4.6 0`), 1.5, mouthInk);
+  g.fillStyle = skin.nose;
+  g.fill(new Path2D(`M${mx - 2.4} ${my - 1} q2.4 -1.5 4.8 0 q-.7 2.6 -2.4 2.8 q-1.7 -.2 -2.4 -2.8Z`));
+}

@@ -1,0 +1,448 @@
+import { drawBody, line, type AgeClass, type Ctx, type Face } from './body';
+import { mix, place, type Bones } from './bones';
+import type { Layout, Skin } from './skin';
+
+export type { AgeClass };
+const { sin, cos, PI, abs, max, min } = Math;
+const TAU = PI * 2;
+
+export interface Age { name: string; scale: number; head: number }
+export const AGES: Record<AgeClass, Age> = {
+  kitten: { name: '子猫', scale: 0.62, head: 1.2 },
+  adult: { name: '成猫', scale: 1, head: 1 },
+  senior: { name: '高齢猫', scale: 0.98, head: 1 },
+};
+
+const frac = (v: number) => v - Math.floor(v);
+const ease = (k: number) => k * k * (3 - 2 * k);
+/** k が a から b へ進む間に 0 → 1 */
+const ramp = (a: number, b: number, k: number) => ease(max(0, min(1, (k - a) / (b - a))));
+const WAG = 1.6;
+
+/** 1 匹のある瞬間 */
+export interface Still { bones: Bones; face: Face }
+
+function body(layout: Layout, hip: number[], chest: number[], head: number[], legs: number[][], tail: number[], frame?: number[]): Bones {
+  const [dx, dy] = [chest[0] - hip[0], chest[1] - hip[1]];
+  const r = (hip[2] + chest[2]) / 2;
+  const auto = [(hip[0] + chest[0]) / 2, (hip[1] + chest[1]) / 2, Math.hypot(dx, dy) / 2 + r, r, Math.atan2(dy, dx)];
+  return {
+    hip, chest, head: [head[0], head[1], head[2] ?? 0, head[3] ?? 1],
+    legs: legs.map((l) => [...l, 0, 0, 0].slice(0, 9)),
+    tail: tail.length === 8 ? [...tail, 9.5, 0] : tail,
+    coats: [{ layout, frame: frame ?? auto, alpha: 1 }],
+  };
+}
+
+// ---- 四つ足の姿
+type Foot = [dx: number, lift: number];
+interface Stand { y?: number; pitch?: number; stretch?: number; feet?: Foot[]; air?: number; head?: number[]; tail?: number; sway?: number; face?: Face }
+function standing(t: number, o: Stand = {}): Still {
+  const { y = 0, pitch = 0, stretch: s = 1, air = 0, feet = [[0, 0], [0, 0], [0, 0], [0, 0]] } = o;
+  const hip = [-18 * s, -29 + y - pitch - air, 14.8 / Math.sqrt(s)];
+  const chest = [14 * s, -29.5 + y + pitch - air, 14.8 / Math.sqrt(s)];
+  const roots = [-22 * s, -14 * s, 11 * s, 19 * s];
+  const legs = roots.map((x, i) => {
+    const near = i % 2 === 0;
+    const from = i < 2 ? hip : chest;
+    return [x, from[1] + 7, 6.6, x + feet[i][0], -5.6 - feet[i][1] - air, 5.6, near ? 0.62 : 0, 0, near ? 0 : 1];
+  });
+  // しっぽは付け根から先へ遅れて揺れる
+  const w = o.sway ?? 1;
+  const up = o.tail ?? 0;
+  const wave = (d: number) => sin(t * WAG * 2 - d) * 4 * w;
+  const [bx, by] = [hip[0] - 11, hip[1] - 5];
+  const h = o.head ?? [0, 0, 0];
+  return {
+    bones: body('side', hip, chest, [chest[0] + 13 + h[0], chest[1] - 19 + h[1], h[2]], legs,
+      [bx, by, bx - 15, by + 2 - up * 0.2, bx - 9 + wave(0.7), by - 20 - up, bx - 17 + wave(1.5), by - 27 - up]),
+    face: { look: [3, 0], ...o.face },
+  };
+}
+
+/** 接地している間は床と同じ速さで後ろへ流れる足。滑って見えない */
+function step(phase: number, stride: number, stance: number, height: number): Foot {
+  const p = frac(phase);
+  if (p < stance) return [stride * (0.5 - p / stance), 0];
+  const k = (p - stance) / (1 - stance);
+  return [stride * (ease(k) - 0.5), sin(k * PI) * height];
+}
+const WALK = { stride: 17, stance: 0.62, rate: 1.7 };
+const RUN = { stride: 28, stance: 0.36, rate: 2 };
+/** 仕草の時間 1 秒あたりに進む距離。これに合わせて動かすと足が滑らない */
+export const WALK_SPEED = (WALK.stride / WALK.stance) * WALK.rate;
+export const RUN_SPEED = (RUN.stride / RUN.stance) * RUN.rate;
+
+function walking(t: number): Still {
+  const p = t * WALK.rate;
+  const bob = sin(p * 2 * TAU);
+  return standing(t, {
+    feet: [0, 0.5, 0.45, 0.95].map((d) => step(p + d, WALK.stride, WALK.stance, 5.5)),
+    y: bob * 0.6, pitch: sin(p * 2 * TAU + 1) * 0.3, sway: 1.1,
+    head: [sin(p * 2 * TAU - 0.8) * 0.8, sin(p * 2 * TAU - 1.2) * 0.9, sin(p * TAU) * 0.025],
+  });
+}
+function running(t: number): Still {
+  const p = t * RUN.rate;
+  const k = sin(p * TAU); // 1 で体が伸び、-1 で縮む
+  return standing(t, {
+    feet: [0, 0.1, 0.5, 0.6].map((d) => step(p + d, RUN.stride, RUN.stance, 9)),
+    y: -3 - abs(sin(p * TAU + 0.6)) * 4, pitch: cos(p * TAU) * 3, stretch: 1.04 + k * 0.05, tail: -14, sway: 1.3,
+    head: [k * 1.5, -cos(p * TAU - 0.5) * 2, cos(p * TAU - 0.5) * 0.05], face: { eyes: 'wide', mouth: 'open' },
+  });
+}
+export const JUMP_TIME = 1.9;
+function jumping(t: number): Still {
+  const k = frac(t / JUMP_TIME);
+  const crouch = ramp(0, 0.16, k) * (1 - ramp(0.27, 0.4, k));
+  const land = ramp(0.7, 0.75, k) * (1 - ramp(0.78, 0.97, k));
+  const u = max(0, min(1, (k - 0.36) / 0.36));
+  const air = 4 * u * (1 - u) * 36;
+  const fly = sin(u * PI);
+  const wiggle = crouch * sin(t * 24) * 1.1;
+  const lean = (u - 0.5) * 2 * min(1, fly * 2); // 上がるときは頭が上、下りるときは頭が下
+  const back = -11 * fly * (1 - u) * 1.6;
+  const front = 12 * fly;
+  return standing(t, {
+    y: crouch * 7 + land * 6, air, pitch: lean * 8 * fly + crouch * 1.5 + wiggle * 0.4,
+    stretch: 1 + fly * 0.1 - (crouch + land) * 0.05,
+    feet: [[back + wiggle, -2 * fly], [back + 4 * fly - wiggle, -1 * fly], [front, 5 * fly], [front + 2, 7 * fly]],
+    tail: -lean * 10 - crouch * 16, sway: 1 - fly * 0.7, head: [wiggle * 0.5, crouch * 2, lean * 0.12],
+    face: land > 0.3 ? { eyes: 'happy' } : { eyes: 'wide', look: [3, crouch ? -1.5 : 0] },
+  });
+}
+
+// ---- 座った姿。前足は [x, y, 重なり] を渡すと持ち上がる
+function sitting(t: number, o: { head?: number[]; left?: number[]; right?: number[]; face?: Face; tail?: number } = {}): Still {
+  const b = sin(t * 2) * 0.45;
+  const [hx, hy, rot] = o.head ?? [0, 0, 0];
+  const w = sin(t * WAG) * 5 * (o.tail ?? 1);
+  const w2 = sin(t * WAG - 0.9) * 6 * (o.tail ?? 1);
+  const paw = (s: number, up?: number[]) => (up
+    ? [10 * s, -25, 6.5, up[0], up[1], 5.8, 0.72, up[2] ?? 1]
+    : [5.6 * s, -20, 5, 5.6 * s, -5.3, 5.3, 0.42]);
+  return {
+    bones: body('front', [0, -16, 20.5 + b * 0.3], [hx * 0.4, -33 - b, 14], [hx, -55 - b * 1.6 + hy, rot],
+      [[-13, -9, 8, -16, -5, 5.2], [13, -9, 8, 16, -5, 5.2], paw(-1, o.left), paw(1, o.right)],
+      [-14, -8, -30, -3, -37, -5 - abs(w) * 0.5, -41, -14 - w2], [0, -23, 21, 23, 0]),
+    face: o.face ?? {},
+  };
+}
+
+/** 丸まった体の中へしまった足 */
+const tucked = (x0: number, x1: number, y = -12) => [[x0, y, 6, x0, y, 6], [x0, y, 6, x0, y, 6], [x1, y, 6, x1, y, 6], [x1, y, 6, x1, y, 6]];
+
+// ---- 小物
+function shape(g: Ctx, color: string, d: string): void { g.fillStyle = color; g.fill(new Path2D(d)); }
+function zzz(x: number, y: number) {
+  return (g: Ctx, t: number, flip: boolean) => {
+    g.save();
+    g.translate(x, y);
+    if (flip) g.scale(-1, 1);
+    g.fillStyle = '#5b7f9c';
+    g.textAlign = 'center';
+    const alpha = g.globalAlpha;
+    for (let i = 0; i < 3; i++) {
+      const k = frac(t * 0.35 + i / 3);
+      g.globalAlpha = sin(k * PI) * alpha;
+      g.font = `700 ${7 + k * 7}px sans-serif`;
+      g.fillText('z', (flip ? -1 : 1) * k * 16, -k * 24);
+    }
+    g.restore();
+  };
+}
+const WOOD = '#7a5a3c';
+/** 猫じゃらしの先 */
+const toy = (t: number): [number, number] => [38 + sin(t * 3.4) * 9, -76 + abs(sin(t * 3.4)) * 8];
+const ballAt = (t: number) => { const k = frac(t / 1.7); return 55 + sin(k * PI) * 14; };
+
+type Prop = (g: Ctx, t: number, flip: boolean) => void;
+export interface Pose {
+  name: string;
+  kind: '動き' | '遊び' | '寝姿' | 'くつろぎ';
+  at(t: number): Still;
+  /** 2 匹で行う仕草の、相手側 */
+  other?(t: number): Still;
+  duo?: boolean;
+  back?: Prop;
+  front?: Prop;
+}
+
+const poses = {
+  walk: { name: '歩く', kind: '動き', at: walking },
+  run: { name: '走る', kind: '動き', at: running },
+  jump: { name: 'ジャンプ', kind: '動き', at: jumping },
+  sit: { name: '座る', kind: 'くつろぎ', at: (t) => sitting(t, { head: [sin(t * 0.7) * 1.2, 0, sin(t * 0.7) * 0.06], face: { look: [sin(t * 0.7) * 2, 0] } }) },
+  loaf: {
+    name: '香箱座り', kind: 'くつろぎ',
+    at(t) {
+      const b = sin(t * 1.8) * 0.5;
+      return {
+        bones: body('side', [-15, -17 - b * 0.4, 19 + b], [9, -16 - b * 0.4, 18.5 + b], [18, -38 - b * 1.4, sin(t * 0.5) * 0.02], tucked(-14, 8),
+          [-30, -9, -42, -4, -50, -5, -54, -10 + sin(t * 1.3) * 2]),
+        face: { look: [2, 0], eyes: sin(t * 0.4) > 0 ? 'half' : 'closed' },
+      };
+    },
+  },
+  groom: {
+    name: '毛づくろい', kind: 'くつろぎ',
+    at(t) {
+      const k = sin(t * 5.5);
+      return sitting(t, { head: [3, 3 + k * 1.6, 0.13 + k * 0.05], right: [9 + k * 0.6, -38 - k * 2.2], face: { eyes: 'closed', mouth: 'tongue' }, tail: 0.6 });
+    },
+  },
+  stretch: {
+    name: '伸び', kind: 'くつろぎ',
+    at(t) {
+      const k = 0.5 - 0.5 * cos(t * 1.5);
+      return {
+        bones: body('side', [-19 - k * 2, -30 - k * 2, 15], [11 + k * 2, -19 + k * 3.5, 13.5], [25 + k * 2, -34 + k * 2, 0.05 + k * 0.06],
+          [[-23, -24, 7, -25, -5.6, 5.6, 0.55], [-14, -24, 7, -14, -5.6, 5.6, 0, 0, 1], [14, -9, 6, 43 + k * 7, -5.4, 5.4, 0.45, 1], [18, -11, 6, 51 + k * 7, -5.4, 5.4, 0, 0, 1]],
+          [-29, -38, -42, -42, -36, -58, -45 + sin(t * 3) * 3, -66 - k * 3]),
+        face: { look: [3, 1], eyes: 'happy', mouth: k > 0.7 ? 'open' : 'w' },
+      };
+    },
+  },
+  scratch: {
+    name: '爪とぎ', kind: '遊び',
+    back(g) {
+      shape(g, '#b98d5e', 'M18 0h34v-6H18Z');
+      shape(g, '#dfc08f', 'M28 -5h14v-84H28Z');
+      for (let i = 0; i < 13; i++) line(g, new Path2D(`M28 ${-11 - i * 6} l14 -3`), 1.1, '#b98d5e');
+      line(g, new Path2D('M28 -5v-84h14v84M18 0v-6h34v6Z'), 1.7, WOOD);
+    },
+    at(t) {
+      const k = sin(t * 11);
+      return {
+        bones: body('side', [-11, -18, 16.5], [-3, -38 + abs(k) * 0.5, 14.5], [-10, -64 + abs(k), -0.12 + k * 0.012],
+          [[-14, -10, 8, -18, -5.6, 5.6], [-4, -10, 8, 2, -5.6, 5.6], [2, -31, 6.4, 29, -40 - k * 4.5, 5.6, 0.72, 1], [4, -37, 6.4, 30, -53 + k * 4.5, 5.6, 0, 0, 1]],
+          [-22, -9, -38, -6, -40, -18, -46 + sin(t * 3) * 5, -26]),
+        face: { look: [3, -1], eyes: 'happy' },
+      };
+    },
+  },
+  wand: {
+    name: '猫じゃらし', kind: '遊び',
+    at(t) {
+      const a = sin(t * 3.4);
+      const [x, y] = toy(t - 0.12); // 少し遅れて追いかける
+      const hit = max(0, sin(t * 6.8));
+      return sitting(t, {
+        head: [-3 + a * 1.5, 0, a * 0.07], left: [-19 - hit * 2, -34 - hit * 5], right: [21 + (x - 21) * hit * 0.55, -34 + (y + 40) * hit * 0.6],
+        face: { eyes: 'wide', look: [2.5 + a, -2], mouth: hit > 0.7 ? 'open' : 'w' }, tail: 1.6,
+      });
+    },
+    front(g, t) {
+      const a = sin(t * 3.4);
+      const [x, y] = toy(t);
+      line(g, new Path2D(`M62 -100 Q${50 + a * 6} -98 ${x} ${y}`), 1.5, WOOD);
+      for (let i = -2; i <= 2; i++) {
+        g.save(); g.translate(x, y); g.rotate(i * 0.38 + cos(t * 3.4) * 0.5);
+        g.fillStyle = i % 2 ? '#e2604b' : '#f4c542';
+        g.beginPath(); g.ellipse(0, 7, 2.7, 8, 0, 0, TAU); g.fill();
+        g.restore();
+      }
+    },
+  },
+  ball: {
+    name: 'ボール遊び', kind: '遊び',
+    at(t) {
+      const k = frac(t / 1.7);
+      const hit = k < 0.2 ? sin((k / 0.2) * PI) - 0.35 * (1 - ramp(0, 0.12, k)) : k > 0.86 ? -ramp(0.86, 1, k) * 0.35 : 0;
+      return standing(t, {
+        y: 5 - hit, pitch: 2 + sin(t * 3) * 0.5, feet: [[1, 0], [0, 0], [3 + hit * 13, max(0, hit) * 5 + max(0, -hit) * 12], [0, 0]], tail: 4, sway: 1.5,
+        head: [hit * 2, 3, 0.03 + hit * 0.04], face: { eyes: 'wide', look: [3.5, 1.5] },
+      });
+    },
+    front(g, t) {
+      const x = ballAt(t);
+      g.save(); g.translate(x, -8); g.rotate((x - 55) / 8);
+      g.fillStyle = '#e2604b'; g.beginPath(); g.arc(0, 0, 8, 0, TAU); g.fill();
+      line(g, new Path2D('M-7 -3 Q0 -7 7 -3 M-7.6 1 Q0 -2 7.6 1 M-6 5 Q0 3 6 5'), 1.2, '#f6b5a6');
+      const c = new Path2D(); c.arc(0, 0, 8, 0, TAU); line(g, c, 1.7, '#8e3629');
+      g.restore();
+    },
+  },
+  wrestle: {
+    name: 'じゃれ合い', kind: '遊び', duo: true,
+    at(t) {
+      const k = sin(t * 6);
+      const q = sin(t * 6 + 1.6);
+      const s: Still = {
+        bones: body('belly', [-19, -15, 15.5], [8, -15 + k * 0.5, 15], [27, -27 + k * 0.8, 0.35 + k * 0.04],
+          [[-20, -20, 7.5, -15 + k * 4, -38, 5.6], [-10, -20, 7.5, -3 + q * 4, -40, 5.6], [6, -22, 6.5, 12 + q * 4, -41, 5.6], [12, -22, 6.5, 20 - k * 3, -40, 5.6]],
+          [-31, -9, -42, -4, -48, -8, -54, -16 + k * 4]),
+        face: { eyes: 'happy', mouth: 'open' },
+      };
+      return { ...s, bones: place(s.bones, -34) };
+    },
+    other(t) {
+      const k = sin(t * 6 + 0.8);
+      const s = standing(t, {
+        y: -1 + k, pitch: -3 + k * 1.2, tail: 8, sway: 1.8, feet: [[0, 0], [1, 0], [9 + k * 4, 13 + k * 4], [4, 0]],
+        head: [2, 4 + k * 1.5, 0.08], face: { eyes: 'wide', look: [3, 2] },
+      });
+      return { ...s, bones: place(s.bones, 48, true) };
+    },
+  },
+  cuddle: {
+    name: '寄り添い', kind: 'くつろぎ', duo: true,
+    at: (t) => nestle(t, -1),
+    other: (t) => nestle(t, 1),
+    front(g, t) {
+      const k = frac(t * 0.4);
+      g.globalAlpha *= sin(k * PI);
+      shape(g, '#e2604b', `M0 ${-86 - k * 12} c-9 -8 -14 -1 -11 4 c2 4 7 7 11 10 c4 -3 9 -6 11 -10 c3 -5 -2 -12 -11 -4Z`);
+    },
+  },
+  ammonite: {
+    name: 'アンモナイト', kind: '寝姿',
+    at(t) {
+      const b = sin(t * 1.5) * 0.7;
+      return {
+        bones: body('curl', [-13, -20 - b * 0.5, 21 + b], [9, -20 - b * 0.5, 21 + b], [15, -21 - b * 0.3, 0.3, 0.88], tucked(-10, 6),
+          [-32, -15, -34, 0, -10, -5, 13, -5, 9.5, 1], [-2, -20, 33, 21, 0]),
+        face: { eyes: 'closed' },
+      };
+    },
+    front: zzz(34, -50),
+  },
+  gomen: {
+    name: 'ごめん寝', kind: '寝姿',
+    at(t) {
+      const b = sin(t * 1.5) * 0.7;
+      return {
+        bones: body('side', [-15, -19 - b * 0.5, 19 + b], [8, -16 - b * 0.3, 16], [26, -21, 0.12],
+          [[-17, -9, 7, -8, -5.4, 5.4, 0.5], [-14, -9, 7, -14, -8, 5.4], [18, -8, 6, 52, -5.2, 5.2], [16, -8, 6, 34, -5.2, 5.2]],
+          [-31, -8, -43, -4, -50, -4, -56, -7]),
+        face: { down: true },
+      };
+    },
+    front: zzz(40, -50),
+  },
+  hesoten: {
+    name: 'へそ天', kind: '寝姿',
+    at(t) {
+      const b = sin(t * 1.5);
+      const paw = max(0, sin(t * 0.8)) * sin(t * 9) * 1.5;
+      return {
+        bones: body('belly', [-20, -15 - b * 0.3, 15.5 + b * 0.5], [9, -15 - b * 0.3, 15 + b * 0.6], [33, -28, 1.28],
+          [[-22, -19, 7.5, -30, -34, 5.6], [-13, -19, 7.5, -12, -37, 5.6], [2, -22, 6.5, -1 + paw, -37, 5.4], [10, -22, 6.5, 13 + paw, -39, 5.4]],
+          [-32, -9, -44, -4, -52, -5, -60, -7 + sin(t * 1.2) * 2]),
+        face: { eyes: 'closed', mouth: 'open' },
+      };
+    },
+    front(g, t, flip) {
+      line(g, new Path2D('M-7 -14 l3 3 m0 -3 l-3 3'), 1.3, '#d98f86');
+      zzz(48, -64)(g, t, flip);
+    },
+  },
+  side: {
+    name: '横向き寝', kind: '寝姿',
+    at(t) {
+      const b = sin(t * 1.5) * 0.6;
+      const flick = max(0, sin(t * 0.9)) ** 4 * 6;
+      return {
+        bones: body('side', [-18, -14 - b * 0.4, 14.5 + b], [9, -14 - b * 0.4, 14.5 + b], [27, -24 - b * 0.3, 0.32],
+          [[-19, -8, 7, -1, -5.4, 5.4, 0.6], [-16, -8, 7, -10, -6, 5.4], [6, -9, 6.5, 25, -5.2, 5.2, 0.6, 1], [8, -9, 6.5, 40, -5.2, 5.2]],
+          [-31, -8, -44, -4, -52, -4, -59, -7 - flick]),
+        face: { eyes: 'closed' },
+      };
+    },
+    front: zzz(44, -54),
+  },
+  box: {
+    name: '箱の中', kind: '寝姿',
+    back: (g) => shape(g, '#a97a4b', 'M-34 -32h68v14h-68Z'),
+    at(t) {
+      const k = sin(t * 0.6);
+      return {
+        bones: body('front', [0, -14, 14], [0, -20, 14], [0, -42 + k * 1.5, sin(t * 0.4) * 0.03],
+          [[-5, -10, 6, -5, -8, 5], [5, -10, 6, 5, -8, 5], [-15, -28, 5.4, -15, -23, 5.8, 1, 2], [15, -28, 5.4, 15, -23, 5.8, 1, 2]],
+          [0, -10, 4, -10, 8, -10, 10, -10], [0, -23, 21, 23, 0]),
+        face: { eyes: k > 0.1 ? 'half' : 'closed' },
+      };
+    },
+    front(g, t, flip) {
+      shape(g, '#d3a26c', 'M-36 -26h72v26h-72Z');
+      shape(g, '#e2b984', 'M-36 -26h-12l5 11h7Z M36 -26h12l-5 11h-7Z');
+      shape(g, '#ecd2a4', 'M-6 -26h12v11h-12Z');
+      line(g, new Path2D('M-36 -26h72v26h-72Z M-36 -26h-12l5 11h7 M36 -26h12l-5 11h-7'), 2, WOOD);
+      if (sin(t * 0.6) <= 0.1) zzz(30, -68)(g, t, flip);
+    },
+  },
+} satisfies Record<string, Pose>;
+
+function nestle(t: number, s: number): Still {
+  const b = sin(t * 1.7);
+  const one = sitting(t * 0.85, { head: [6, 4 - b * 0.3, 0.13 + b * 0.015], face: { eyes: 'happy' }, tail: 0.7 });
+  return { ...one, bones: place(one.bones, 24 * s, s > 0) };
+}
+
+export type PoseId = keyof typeof poses;
+export const POSES: Record<PoseId, Pose> = poses;
+export const POSE_IDS = Object.keys(poses) as PoseId[];
+
+function aged(s: Still, age: AgeClass): Still {
+  const head = s.bones.head.slice();
+  head[3] *= AGES[age].head;
+  if (age === 'kitten') head[1] -= 2;
+  return { ...s, bones: { ...s.bones, head } };
+}
+const turned = (s: Still, left: boolean): Still => (left
+  ? { bones: place(s.bones, 0, true), face: { ...s.face, look: s.face.look && [-s.face.look[0], s.face.look[1]] } } : s);
+
+/** 前の姿から次の姿へ、形ごとなめらかに移る。1 匹に 1 つ持つ */
+export class Motion {
+  private key = '';
+  private from?: Bones;
+  private last?: Bones;
+  private x = 0;
+  private k = 1;
+  /** x は体の大きさを 1 とした横位置。仕草と同時に立ち位置が変わっても、体は飛ばない */
+  step(key: string, to: Bones, x: number, dt: number): Bones {
+    if (key !== this.key) {
+      const dx = this.x - x;
+      this.from = this.last && abs(dx) < 90 ? place(this.last, dx) : undefined;
+      this.k = 0;
+      this.key = key;
+    }
+    this.k += dt / 0.42;
+    this.x = x;
+    this.last = this.from && this.k < 1 ? mix(this.from, to, ease(this.k)) : to;
+    return this.last;
+  }
+  get settled(): number { return this.from ? min(1, this.k) : 1; }
+}
+export interface Moving { motion: Motion; partner?: Motion; x: number; dt: number }
+export interface DrawOptions { pose: PoseId; t: number; age?: AgeClass; left?: boolean; partner?: Skin; moving?: Moving }
+
+/** (0,0) を足元の中央として猫を描く。成猫の高さはおよそ 90 */
+export function drawCat(g: Ctx, skin: Skin, o: DrawOptions): void {
+  const { t, moving: m, left = false, age = 'adult' } = o;
+  const pose = POSES[o.pose];
+  const s = AGES[age].scale;
+  const key = `${o.pose}${left}`;
+  const still = (at: Still, motion?: Motion, side = ''): Still => {
+    const v = turned(aged(at, age), left);
+    return m && motion ? { face: v.face, bones: motion.step(key + side, v.bones, m.x / s, m.dt) } : v;
+  };
+  g.save();
+  g.scale(s, s);
+  const main = still(pose.at(t), m?.motion);
+  const prop = (p?: Prop) => {
+    if (!p) return;
+    g.save();
+    g.globalAlpha *= m?.motion.settled ?? 1;
+    if (left) g.scale(-1, 1);
+    p(g, t, left);
+    g.restore();
+  };
+  prop(pose.back);
+  if (pose.other) {
+    const mate = still(pose.other(t), m?.partner, 'b');
+    drawBody(g, o.partner ?? skin, mate.bones, mate.face, age, t + 0.7);
+  }
+  drawBody(g, skin, main.bones, main.face, age, t, () => prop(pose.front));
+  g.restore();
+}
