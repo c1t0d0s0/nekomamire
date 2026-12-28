@@ -40,6 +40,8 @@ interface Actor {
   restless?: boolean;
   /** 進めない間、相手との間隔をどれだけ詰めるか。0〜1 */
   tight?: number;
+  /** 子猫が最後に母猫を追いかけた時刻 */
+  called?: number;
   partner?: Actor; hiddenBy?: Actor; leaving: boolean; shown: number; motion: Motion;
   /** 取っておいた絵。ゆっくりした仕草は毎コマ描き直さない */
   still?: { canvas: HTMLCanvasElement; key: string; at: number };
@@ -77,6 +79,8 @@ const WEIGHTS: Record<AgeClass, [PoseId, number][]> = {
     ['cuddle', 4], ['ammonite', 4], ['gomen', 2], ['hesoten', 3], ['side', 3], ['box', 3]],
   senior: [['sit', 4], ['loaf', 8], ['groom', 3], ['stretch', 1], ['cuddle', 4], ['ammonite', 7], ['gomen', 4], ['hesoten', 2], ['side', 5], ['box', 3]],
 };
+/** 子猫が母猫からこれより離れたら、そばへ戻る。床の上の距離 */
+const APART = 170;
 /** 1 匹(または 1 組)の絵が収まる範囲 */
 const REACH_X = 100;
 const REACH_UP = 116;
@@ -135,7 +139,7 @@ export class Scene {
       const ahead = [...this.actors.values()].filter((o) => o.pass?.coming).length;
       if (!this.still.matches) a.pass = { door, p: 1, coming: true, wait: 0.35 + ahead * GAP };
     }
-    else if (mother && ageDays(this.world, cat) < 90) {
+    else if (mother && this.mansion.nursing(cat)) {
       [a.x, a.y] = this.spot(a, [mother.x, mother.y]);
     } else [a.x, a.y] = this.spot(a);
     this.actors.set(id, a);
@@ -177,9 +181,26 @@ export class Scene {
     }
     return best;
   }
+  /** 同じ部屋にいる母猫。大きくなった猫や、母猫が部屋を出るところなら無い */
+  private motherOf(a: Actor): Actor | undefined {
+    if (a.leaving || !this.mansion.nursing(a.cat)) return undefined;
+    const m = this.actors.get(a.cat.mother);
+    return m && !m.leaving ? m : undefined;
+  }
+  /** これからいる場所。歩いている猫は行き先、飛び降りる猫はそのあとの行き先で見る */
+  private headed(a: Actor): { x: number; y: number } { return a.after ?? a.goal ?? a; }
+  /** 母猫からの、床の上の距離 */
+  private apart(a: Actor, m: Actor): number {
+    const { w, deep } = this.plane();
+    const [p, q] = [this.headed(a), this.headed(m)];
+    return Math.hypot((p.x - q.x) * w, (p.y - q.y) * deep);
+  }
   private wander(a: Actor): void {
-    if (a.perch === undefined && this.rng.chance(0.4) && this.seek(a)) return;
-    const [x, y] = this.spot(a);
+    const m = this.motherOf(a);
+    // 子猫が家具に乗るのは、母猫も乗っているときだけ
+    if (a.perch === undefined && (!m || m.perch !== undefined) && this.rng.chance(0.4) && this.seek(a, m)) return;
+    const near = m && this.headed(m);
+    const [x, y] = this.spot(a, near && [near.x, near.y]);
     const age = ageClass(ageDays(this.world, a.cat));
     this.go(a, x, y, this.rng.chance({ kitten: 0.55, adult: 0.25, senior: 0.03 }[age]));
   }
@@ -355,8 +376,8 @@ export class Scene {
       return [i];
     });
   }
-  private seek(a: Actor): boolean {
-    const list = this.reachable(a);
+  private seek(a: Actor, near?: Actor): boolean {
+    const list = this.reachable(a).filter((i) => !near || Math.abs(this.perches[i].x - near.x * this.size.w) < APART);
     if (!list.length || a.leaving) return false;
     const i = this.rng.pick(list);
     const path = [i];
@@ -420,8 +441,10 @@ export class Scene {
     }
     if (!this.fresh || this.place < 0) return;
     this.fresh = false;
+    // 子猫のそばにいる母猫と、その子猫は床に残す
+    const family = new Set([...this.actors.values()].flatMap((a) => { const m = this.motherOf(a); return m ? [a, m] : []; }));
     for (const a of [...this.actors.values()].sort(() => this.rng.next() - 0.5)) {
-      if (a.goal || a.partner || a.hiddenBy) continue;
+      if (family.has(a) || a.goal || a.partner || a.hiddenBy) continue;
       const list = this.reachable(a);
       if (list.length && this.rng.chance(0.45)) { this.put(a, this.rng.pick(list)); a.until = this.clock + this.rng.range(4, 30); }
     }
@@ -485,9 +508,10 @@ export class Scene {
     a.until = this.clock + (pose === 'jump' ? JUMP_TIME * (1 + this.rng.int(3)) : POSES[pose].kind === '寝姿' ? this.rng.range(14, 40) : this.rng.range(5, 13));
     if (on) a.until = this.clock + this.rng.range(10, 30);
     if (!POSES[pose].duo) return;
+    const mother = this.motherOf(a);
     const single = list.filter(([p]) => !POSES[p].duo);
     a.pose = (single.find(([p]) => p === 'sit') ?? this.rng.pick(single))[0];
-    const mates = [...this.actors.values()].filter((o) => o !== a && this.idle(o) && (pose !== 'cuddle' || faithful(a.cat, o.cat)) && ageClass(ageDays(this.world, o.cat)) === age && this.crowding(a, pose, this.ground(o), o) <= TOUCH);
+    const mates = [...this.actors.values()].filter((o) => o !== a && this.idle(o) && (pose !== 'cuddle' || faithful(a.cat, o.cat)) && (!mother || this.apart(o, mother) < APART) && ageClass(ageDays(this.world, o.cat)) === age && this.crowding(a, pose, this.ground(o), o) <= TOUCH);
     if (!mates.length) return;
     const mate = this.rng.pick(mates);
     a.then = { pose, with: mate };
@@ -533,6 +557,14 @@ export class Scene {
       if (!a.restless && a.pose !== 'bump' && Math.floor(this.clock + a.id * 0.37) !== Math.floor(this.clock - dt + a.id * 0.37) && this.crowding(a, a.pose) > TOUCH * 2) {
         a.restless = true;
         a.until = Math.min(a.until, this.clock + this.rng.range(0.2, 1.5));
+      }
+      // 母猫が離れていったら、子猫は 1 匹ずつ少し遅れて追いかける
+      const mother = a.pose === 'bump' ? undefined : this.motherOf(a);
+      if (mother && this.clock - (a.called ?? -99) > 5 && this.apart(a, mother) > APART * 1.3 && this.rng.chance(dt * 1.2)) {
+        a.called = this.clock;
+        this.release(a);
+        this.wander(a);
+        continue;
       }
       if (a.restless && this.clock > a.until && this.crowding(a, a.pose) <= TOUCH) { a.restless = false; a.until += this.rng.range(3, 9); } // 相手が先に移った
       if (this.clock > a.until) {

@@ -29,6 +29,7 @@ The game appears in Japanese if your browser is set to Japanese, and in English 
 
 - Move between rooms by swiping, with the arrows, through the doors, or from the floor map.
 - Cats climb onto sofas, cat towers, wall shelves, beds and more. Senior cats use only low places, and kittens up to two months old stay on the floor.
+- Until they are about six months old, kittens stay as close to their mother as they can. They follow when she walks away, and go with her when she changes rooms.
 - Doors connect the rooms to the hallway, and stairs connect the floors.
 - Walking cats go around other cats. Running cats sometimes bump into another cat and get a surprise.
 - Press a cat to see its name, genotype, parents and kittens. Press "Follow" to keep watching it as it moves between rooms.

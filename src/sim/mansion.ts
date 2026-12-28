@@ -6,8 +6,8 @@ export const PER_ROOM = 20;
 export const PER_FLOOR = 4;
 /** これを超えた部屋からは、空いている部屋へ移る */
 export const CROWDED = 22;
-/** この日数までの子猫は母猫について行く */
-export const NURSING_DAYS = 90;
+/** この日数(約半年)までの子猫は、母猫のそばで過ごし、部屋を移るときもついて行く */
+export const NURSING_DAYS = 182;
 
 export const floorOf = (place: number): number => (place >= 0 ? Math.floor(place / PER_FLOOR) : -place - 1);
 export const corridorOf = (floor: number): number => -floor - 1;
@@ -34,7 +34,9 @@ export class Mansion {
     this.counts = Array(this.rooms).fill(0);
     if (saved?.length === world.cats.length && saved.every((r) => Number.isInteger(r) && r >= 0 && r < this.rooms)) {
       this.place = [...saved];
-      for (const r of saved) this.counts[r]++;
+      // 前に別の部屋へ移っていた子猫も、母猫の部屋に戻す
+      for (const c of world.cats) if (this.nursing(c)) this.place[c.id] = this.place[c.mother];
+      for (const r of this.place) this.counts[r]++;
     }
     this.sync();
     this.settle();
@@ -75,7 +77,7 @@ export class Mansion {
     for (let r = 1; r < this.rooms; r++) if (this.counts[r] < this.counts[best]) best = r;
     return best;
   }
-  private nursing(c: Cat): boolean { return c.mother !== NONE && ageDays(this.world, c) < NURSING_DAYS; }
+  nursing(c: Cat): boolean { return c.mother !== NONE && ageDays(this.world, c) < NURSING_DAYS; }
 
   /** 混んだ部屋の猫をすぐに空いた部屋へ移す(開いた直後や早送り用) */
   settle(): void {
@@ -93,7 +95,7 @@ export class Mansion {
     }
   }
 
-  /** 一緒に動く猫。授乳中の子猫は自分からは動かない */
+  /** 一緒に動く猫。小さい子猫は自分からは動かない */
   private family(id: number): number[] | undefined {
     const c = this.world.cats[id];
     if (this.nursing(c)) return undefined;

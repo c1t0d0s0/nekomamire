@@ -37,6 +37,17 @@ test('部屋は20匹あたり1部屋で、猫は混まずに行き来する', ()
   }
   expect(moved).toBeGreaterThan(100);
 });
+test('半年までの子猫は、前の記録で別の部屋にいても母猫の部屋に戻る', () => {
+  expect(NURSING_DAYS).toBeGreaterThanOrEqual(180);
+  const w = start(10, 3);
+  advance(w, YEAR * 6);
+  const rooms = roomsFor(w.cats.length);
+  const young = w.cats.filter((c) => c.mother >= 0 && ageDays(w, c) < NURSING_DAYS);
+  expect(young.length).toBeGreaterThan(0);
+  const m = new Mansion(w, new Rng(1), w.cats.map((c) => c.id % rooms));
+  for (const c of young) expect(m.place[c.id]).toBe(m.place[c.mother]);
+  check(w, m);
+});
 test('長い不在のあとも一度で落ち着く', () => {
   const w = start(10, 2);
   const m = new Mansion(w, new Rng(1));
