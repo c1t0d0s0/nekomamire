@@ -1,6 +1,7 @@
 import { L } from '../i18n';
 import { addTraits } from '../genetics/genotype';
 import { Rng } from '../rng';
+import { cleanName } from '../sim/names';
 import { NONE, type Cat, type World } from '../sim/world';
 
 /** 1 匹 26 文字。localStorage(約 5MB)に 20 万匹前後が収まる */
@@ -21,7 +22,8 @@ function put(n: number, width: number): string {
 export function serialize(w: World): string {
   const cats = w.cats.map((c) => put(c.genotype, GENE_WIDTH[VERSION]) + put(c.seed, 4) + put(c.birth + BIRTH_OFFSET, 3)
     + put(c.mother + 1, 3) + put(c.father + 1, 3) + put(c.mate + 1, 3) + put(c.due + 1, 3) + put(c.neutered ? 1 : 0, 1));
-  return JSON.stringify({ version: VERSION, day: w.day, rng: w.rng.state, cats: cats.join('') });
+  const named = w.cats.filter((c) => c.name).map((c) => [c.id, c.name]);
+  return JSON.stringify({ version: VERSION, day: w.day, rng: w.rng.state, cats: cats.join(''), ...(named.length ? { names: Object.fromEntries(named) } : {}) });
 }
 
 export function deserialize(text: string): World {
@@ -52,6 +54,8 @@ export function deserialize(text: string): World {
     if (c.mother >= id || c.father >= id || c.mate >= total || (c.due !== NONE && c.mate === NONE)) throw new Error(L('保存データが壊れています', 'The save data is damaged'));
     // 親は必ず先に並んでいるので、順に補えば親子のつじつまが合う
     if (d.version === 1) c.genotype = addTraits(c.genotype, new Rng(c.seed ^ 0x6e7e5), cats[c.mother]?.genotype, cats[c.father]?.genotype);
+    const name = d.names?.[id];
+    if (typeof name === 'string') c.name = cleanName(name);
     cats.push(c);
   }
   return { day: d.day, rng: new Rng(d.rng), cats };

@@ -14,3 +14,10 @@ Suzu Pon Koro Fuwa Mofu Muku Pino Chiroru Nico Lulu Lala Lily Loro Mei Jiji Bell
 Karin Natsume Biwa Anzu Zakuro Suika Kabocha Nasubi Okura Gobo Renkon Satoimo Udon Soba Hiyamugi Ohagi Karinto Senbei Arare Kintsuba`;
 const NAMES = L(KANA, ROMAJI).split(/\s+/);
 export const nameOf = (seed: number): string => NAMES[(seed >>> 5) % NAMES.length];
+
+export const NAME_LENGTH = 20;
+/** 付けた名前を整える。改行や制御文字は除き、長すぎるぶんは切る。何も残らなければ undefined */
+export function cleanName(text: string): string | undefined {
+  const s = text.normalize('NFC').replace(/\s+/gu, ' ').replace(/[\p{Cc}\p{Cs}\p{Bidi_Control}]/gu, '').trim();
+  return [...s].slice(0, NAME_LENGTH).join('').trim() || undefined;
+}

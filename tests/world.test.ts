@@ -3,6 +3,7 @@ import { isMale, randomGenotype } from '../src/genetics/genotype';
 import { Rng } from '../src/rng';
 import { count, cross } from '../src/sim/stats';
 import { advance, createWorld, END_DAY, faithful, kinship, NONE, RETIRE_DAYS, YEAR, type World } from '../src/sim/world';
+import { cleanName } from '../src/sim/names';
 import { alleles } from '../src/genetics/genotype';
 import { deserialize, serialize } from '../src/storage/codec';
 
@@ -92,6 +93,24 @@ test('分けて進めても、途中で保存・復元しても結果は同じ',
   advance(a, END_DAY);
   for (let i = 0; b.day < END_DAY; i++) { advance(b, 1 + (i * 37) % 400); b = deserialize(serialize(b)); }
   expect(serialize(b)).toBe(serialize(a));
+});
+
+test('付けた名前は記録に残り、元の名前の猫や前の記録はそのまま', () => {
+  const w = start(3, 4);
+  const before = serialize(w);
+  expect(before).not.toContain('names');
+  w.cats[1].name = '小太郎 "Jr."🐈';
+  w.cats[4].name = 'もも';
+  const back = deserialize(serialize(w));
+  expect(back.cats.map((c) => c.name)).toEqual([undefined, '小太郎 "Jr."🐈', undefined, undefined, 'もも', undefined]);
+  expect(serialize(back)).toBe(serialize(w));
+  // 名前は、猫たちの歴史に影響しない
+  for (const x of [w, back]) advance(x, 2000);
+  const plain = deserialize(before);
+  advance(plain, 2000);
+  expect(JSON.parse(serialize(back)).cats).toBe(JSON.parse(serialize(plain)).cats);
+  expect(deserialize(JSON.stringify({ ...JSON.parse(before), names: { 0: 5, 1: ' \n ', 2: 'あ'.repeat(50), 99: 'x' } })).cats.map((c) => c.name)).toEqual([undefined, undefined, 'あ'.repeat(20), undefined, undefined, undefined]);
+  expect([cleanName('  み\tけ\u0000 '), cleanName('👨‍👩‍👧'), cleanName('\ud83d')]).toEqual(['み け', '👨‍👩‍👧', undefined]);
 });
 
 test('壊れた保存データは読み込まない', () => {

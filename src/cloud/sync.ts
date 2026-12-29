@@ -256,7 +256,11 @@ export class Sync {
     const text = this.hooks.current();
     return readable(text) && worldText(text) !== this.sentWorld;
   }
-  private tooBig(): boolean { return (this.hooks.current()?.length ?? 0) > LIMIT - 100; }
+  private tooBig(): boolean {
+    const text = this.hooks.current() ?? '';
+    // 付けた名前の日本語は 1 文字 3 バイトになるので、大きいときはバイト数で数える
+    return text.length * 3 > LIMIT - 100 && new TextEncoder().encode(text).length > LIMIT - 100;
+  }
 
   /** 書き込めて、送るものが残っていなければ true。先を越されていたら false */
   private async push(uid: string, leaving = false): Promise<boolean> {

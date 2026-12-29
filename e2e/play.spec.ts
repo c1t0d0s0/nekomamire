@@ -132,6 +132,51 @@ test('留守の間も時間が進み、部屋や猫を見て回れる', async ({
   await page.screenshot({ path: info.outputPath('corridor.png') });
 });
 
+test('猫の名前を変え、元にも戻せる', async ({ page }, info) => {
+  await begin(page);
+  await page.getByRole('button', { name: '一時停止' }).click();
+  await page.getByRole('button', { name: '統計' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^オス/ }).first().click();
+  await page.getByRole('dialog').last().locator('.cat').first().click();
+  const name = page.locator('aside h2');
+  const own = (await name.textContent())!;
+  const input = page.getByLabel('新しい名前');
+  const open = () => page.locator('aside').getByRole('button', { name: '名前を変える' }).click();
+  await open();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue(own);
+  await page.screenshot({ path: info.outputPath('rename.png') });
+  await input.fill('  小太郎 ');
+  await input.press('Enter');
+  await expect(name).toHaveText('小太郎');
+  // やめると変わらない
+  await open();
+  await input.fill('別の名前');
+  await page.getByRole('dialog').getByRole('button', { name: 'やめる' }).click();
+  await expect(name).toHaveText('小太郎');
+  // 長い名前でもはみ出さず、開き直しても残る
+  const long = 'WMWMWMWMWMWMWMWMWMWM';
+  await open();
+  await input.fill(long);
+  await page.getByRole('button', { name: '変える', exact: true }).click();
+  await expect(name).toHaveText(long);
+  expect(await page.locator('aside').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: info.outputPath('long.png') });
+  await page.reload();
+  await page.getByRole('button', { name: '統計' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^オス/ }).first().click();
+  await page.getByRole('dialog').last().getByRole('button', { name: long }).click();
+  await page.locator('aside').getByRole('button', { name: '家系図' }).click();
+  await expect(page.locator('.kin.self b')).toHaveText(long);
+  expect(await page.locator('.kin.self').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: info.outputPath('tree.png') });
+  await page.getByRole('dialog').getByRole('button', { name: '閉じる' }).click();
+  await open();
+  await page.getByRole('button', { name: `元の「${own}」に戻す` }).click();
+  await expect(name).toHaveText(own);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nekomamire')!).world)).not.toContain('names');
+});
+
 test('20年後に統計を表示する', async ({ page }, info) => {
   await begin(page);
   await away(page, 365 * 25);

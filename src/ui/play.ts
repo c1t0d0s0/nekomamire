@@ -116,7 +116,7 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
     });
     follow.setAttribute('aria-pressed', String(following));
     panel.replaceChildren(h('div', { className: 'group' }, follow, button(L('家系図', 'Family tree'), () => openTree(w, id, (x) => select(x, true))), button(L('閉じる', 'Close'), () => select(-1), 'quiet')),
-      catDetails(w, c, (x) => select(x, true)));
+      catDetails(w, c, (x) => select(x, true), () => { select(id); operate(); }));
     panel.scrollTo(0, 0);
     hud();
   }

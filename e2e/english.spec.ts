@@ -47,6 +47,9 @@ test('日本語以外のブラウザでは、遊ぶ画面がすべて英語に�
   await page.locator('.cat').first().click();
   await expect(page.locator('aside')).toContainText('Genotype');
   await shot('cat');
+  await press(page, 'Rename');
+  await shot('rename');
+  await press(page, 'Cancel');
   await page.locator('aside').getByRole('button', { name: 'Family tree' }).click();
   await shot('tree');
   await press(page, 'Close');

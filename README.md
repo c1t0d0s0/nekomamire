@@ -33,10 +33,11 @@ The game appears in Japanese if your browser is set to Japanese, and in English 
 - Doors connect the rooms to the hallway, and stairs connect the floors.
 - Walking cats go around other cats. Running cats sometimes bump into another cat and get a surprise.
 - Press a cat to see its name, genotype, parents and kittens. Press "Follow" to keep watching it as it moves between rooms.
+- To rename a cat, press it and then "Rename" (up to 20 characters). You can also change back to its original name.
 - The family tree shows ancestors above the selected cat and descendants below. Press a cat to put it at the center, and press "3 kittens" or similar to open or close a branch.
 - Your cats are saved in the browser's localStorage automatically. Time keeps passing at the speed you chose while the page is closed, unless you paused it.
 - You can export your cats to a file and open it again from the menu.
-- If you sign in with Google, you can see the same cats on other devices that use the same account. You can change the speed, pause or start over from any of them, and the others catch up within about 30 seconds. You can also play without signing in.
+- If you sign in with Google, you can see the same cats on other devices that use the same account. You can change the speed, pause, rename cats or start over from any of them, and the others catch up within about 30 seconds. You can also play without signing in.
 
 ## Rules for the cats
 

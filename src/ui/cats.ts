@@ -6,11 +6,32 @@ import { ageClass } from '../render/scene';
 import { EYE_NAMES, EYES, MARKING_NAMES, type Skin } from '../render/skin';
 import { skinOfCat } from '../render/skins';
 import { ageText } from '../sim/clock';
-import { nameOf } from '../sim/names';
+import { cleanName, NAME_LENGTH, nameOf } from '../sim/names';
 import { ageDays, NONE, type Cat, type World } from '../sim/world';
-import { h } from './dom';
+import { button, h, openDialog } from './dom';
 
-export const catName = (c: Cat): string => nameOf(c.seed);
+export const catName = (c: Cat): string => c.name ?? nameOf(c.seed);
+/** 名前を変えるダイアログ。空にするか元の名前を入れると、元の名前に戻る */
+export function openRename(c: Cat, onChange: () => void): void {
+  const own = nameOf(c.seed);
+  const input = h('input', { type: 'text', id: 'cat-name', value: catName(c), placeholder: own, maxLength: NAME_LENGTH, autocomplete: 'off', autofocus: true });
+  openDialog(L('名前を変える', 'Rename'), (close) => {
+    const rename = (text: string) => {
+      const name = cleanName(text);
+      const next = name === own ? undefined : name;
+      close();
+      if (next === c.name) return;
+      c.name = next;
+      onChange();
+    };
+    const form = h('form', { className: 'rename', onsubmit: (e) => { e.preventDefault(); rename(input.value); } },
+      h('label', { htmlFor: 'cat-name' }, L(`新しい名前(${NAME_LENGTH}文字まで)`, `New name (up to ${NAME_LENGTH} characters)`)), input,
+      h('div', { className: 'group' }, h('button', { type: 'submit', className: 'primary' }, L('変える', 'Save')), button(L('やめる', 'Cancel'), close),
+        ...(c.name ? [button(L(`元の「${own}」に戻す`, `Change back to ${own}`), () => rename(''), 'quiet')] : [])));
+    return [form];
+  });
+  input.select();
+}
 export const sexText = (c: Cat): string => term(isMale(c.genotype) ? 'オス' : 'メス');
 export const childrenOf = (w: World, id: number): Cat[] => w.cats.filter((c) => c.mother === id || c.father === id);
 
@@ -61,7 +82,7 @@ function status(w: World, c: Cat): string {
     : isMale(c.genotype) ? L('未去勢', 'Not neutered') : L('未避妊', 'Not spayed');
 }
 
-export function catDetails(w: World, c: Cat, on: (id: number) => void): HTMLElement {
+export function catDetails(w: World, c: Cat, on: (id: number) => void, onRename: () => void): HTMLElement {
   const row = (k: string, v: Node | string) => [h('dt', {}, k), h('dd', {}, v)];
   const relatives = (list: number[], none: string) => {
     const cats = list.filter((i) => i !== NONE).map((i) => w.cats[i]);
@@ -77,7 +98,8 @@ export function catDetails(w: World, c: Cat, on: (id: number) => void): HTMLElem
     return dot;
   }), text);
   return h('div', {}, h('div', { className: 'who' }, catPortrait(w, c, 112, 104),
-    h('div', {}, h('h2', {}, catName(c)), h('p', {}, `No.${c.id + 1}`), h('p', {}, `${sexText(c)} ${ageText(ageDays(w, c))}`), h('p', {}, coatName(phenotype(c.genotype))))),
+    h('div', {}, h('h2', {}, catName(c)), h('p', {}, `No.${c.id + 1}`), h('p', {}, `${sexText(c)} ${ageText(ageDays(w, c))}`), h('p', {}, coatName(phenotype(c.genotype))),
+      button(L('名前を変える', 'Rename'), () => openRename(c, onRename)))),
   h('dl', {}, ...row(L('目の色', 'Eyes'), color(one === two ? EYE_NAMES[one] : L(`${EYE_NAMES[one]}と${EYE_NAMES[two]}(オッドアイ)`, `${EYE_NAMES[one]} and ${EYE_NAMES[two].toLowerCase()} (odd eyes)`), EYES[one][0], EYES[two][0])),
     ...row(L('鼻', 'Nose'), color(skin.noseName, skin.nose)), ...row(L('肉球', 'Paw pads'), color(skin.padName, ...skin.pads.flat())),
     ...(marking === 'none' ? [] : row(L('白の入り方', 'White pattern'), MARKING_NAMES[marking])), ...row(L('避妊・去勢', 'Spayed or neutered'), status(w, c)), ...row(L('両親', 'Parents'), relatives([c.mother, c.father], L('最初の猫なので不明', 'Unknown (one of the first cats)'))),

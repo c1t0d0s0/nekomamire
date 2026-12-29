@@ -23,6 +23,8 @@ export interface Cat {
   /** 出産予定日 */
   due: number;
   neutered: boolean;
+  /** 付けてもらった名前。なければ、種から決まる名前で呼ぶ */
+  name?: string;
 }
 export interface World { day: number; rng: Rng; cats: Cat[] }
 

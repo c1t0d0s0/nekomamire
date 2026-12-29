@@ -94,6 +94,18 @@ test('別の端末でも同じ猫たちを見て、速さの変更・停止・�
   await expect(b.getByRole('dialog')).toContainText('保存済み');
   await b.screenshot({ path: info.outputPath('menu.png') });
   await press(b, '閉じる');
+  // b で付けた名前は、a にも届く
+  await press(b, '統計');
+  await b.getByRole('dialog').getByRole('button', { name: /^オス/ }).first().click();
+  await b.getByRole('dialog').last().locator('.cat').first().click();
+  await press(b, '名前を変える');
+  await b.getByLabel('新しい名前').fill('小太郎');
+  await b.getByLabel('新しい名前').press('Enter');
+  await expect(b.locator('aside h2')).toHaveText('小太郎');
+  await sent(b);
+  await wake(a);
+  await expect.poll(async () => JSON.stringify(JSON.parse((await save(a)).world).names ?? {})).toContain('小太郎');
+  await press(b, '閉じる');
   // b でやり直すと、a も最初の画面に戻る
   await reset(b);
   await sent(b);
