@@ -43,3 +43,9 @@ export function openDialog(title: string, body: (close: () => void) => (Node | s
   d.showModal();
   return d;
 }
+
+export function download(name: string, data: string | Blob): void {
+  const url = URL.createObjectURL(typeof data === 'string' ? new Blob([data], { type: 'application/json' }) : data);
+  h('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}

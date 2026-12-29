@@ -82,7 +82,7 @@ function status(w: World, c: Cat): string {
     : isMale(c.genotype) ? L('未去勢', 'Not neutered') : L('未避妊', 'Not spayed');
 }
 
-export function catDetails(w: World, c: Cat, on: (id: number) => void, onRename: () => void, like: Node): HTMLElement {
+export function catDetails(w: World, c: Cat, on: (id: number) => void, onRename: () => void, ...actions: Node[]): HTMLElement {
   const row = (k: string, v: Node | string) => [h('dt', {}, k), h('dd', {}, v)];
   const relatives = (list: number[], none: string) => {
     const cats = list.filter((i) => i !== NONE).map((i) => w.cats[i]);
@@ -99,7 +99,7 @@ export function catDetails(w: World, c: Cat, on: (id: number) => void, onRename:
   }), text);
   return h('div', {}, h('div', { className: 'who' }, catPortrait(w, c, 112, 104),
     h('div', {}, h('h2', {}, catName(c)), h('p', {}, `No.${c.id + 1}`), h('p', {}, `${sexText(c)} ${ageText(ageDays(w, c))}`), h('p', {}, coatName(phenotype(c.genotype))),
-      button(L('名前を変える', 'Rename'), () => openRename(c, onRename)), like)),
+      button(L('名前を変える', 'Rename'), () => openRename(c, onRename)), ...actions)),
   h('dl', {}, ...row(L('目の色', 'Eyes'), color(one === two ? EYE_NAMES[one] : L(`${EYE_NAMES[one]}と${EYE_NAMES[two]}(オッドアイ)`, `${EYE_NAMES[one]} and ${EYE_NAMES[two].toLowerCase()} (odd eyes)`), EYES[one][0], EYES[two][0])),
     ...row(L('鼻', 'Nose'), color(skin.noseName, skin.nose)), ...row(L('肉球', 'Paw pads'), color(skin.padName, ...skin.pads.flat())),
     ...(marking === 'none' ? [] : row(L('白の入り方', 'White pattern'), MARKING_NAMES[marking])), ...row(L('避妊・去勢', 'Spayed or neutered'), status(w, c)), ...row(L('両親', 'Parents'), relatives([c.mother, c.father], L('最初の猫なので不明', 'Unknown (one of the first cats)'))),

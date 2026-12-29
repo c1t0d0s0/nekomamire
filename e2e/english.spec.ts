@@ -59,6 +59,14 @@ test('日本語以外のブラウザでは、遊ぶ画面がすべて英語に�
   await press(page, 'Favorite cats');
   await shot('likes');
   await press(page, 'Close');
+  await page.locator('aside').getByRole('button', { name: 'Take a photo' }).click();
+  await shot('camera');
+  await press(page, 'Take photo');
+  await expect(page.getByRole('dialog', { name: 'Your photo' }).locator('img')).toBeVisible();
+  await shot('photo');
+  await press(page, 'Retake');
+  await press(page, 'Whole room');
+  await press(page, 'Cancel');
   await press(page, 'Rename');
   await shot('rename');
   await press(page, 'Cancel');

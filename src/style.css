@@ -128,7 +128,7 @@ dialog canvas.portrait { background: none; aspect-ratio: auto; border-radius: 0;
 .play > .banner { grid-row: 2; }
 .play > nav { grid-row: 3; }
 .play > .view { grid-row: 4; }
-.play > footer { grid-row: 5; }
+.play > :is(footer, .camera) { grid-row: 5; }
 .play > header button { color: var(--ink); border-color: transparent; }
 .when { display: grid; line-height: 1.35; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .when strong { font-size: 1.15rem; }
@@ -161,9 +161,9 @@ dd { margin: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button { padding: 4px 12px; }
 .genes { font-size: .86rem; }
-.play > footer { display: flex; align-items: center; gap: 8px 14px; padding: 8px 14px max(8px, env(safe-area-inset-bottom)); background: var(--paper); border-top: 2px solid var(--line); }
-.play > footer .primary { min-width: 9em; }
-.play > footer .left { color: var(--muted); font-variant-numeric: tabular-nums; }
+.play > :is(footer, .camera) { display: flex; align-items: center; gap: 8px 14px; padding: 8px 14px max(8px, env(safe-area-inset-bottom)); background: var(--paper); border-top: 2px solid var(--line); }
+.play > :is(footer, .camera) .primary { min-width: 9em; }
+.play > :is(footer, .camera) .left { color: var(--muted); font-variant-numeric: tabular-nums; }
 .speed { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 12px; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .speed input { grid-column: 1 / -1; width: 100%; margin: 0; min-height: 44px; }
 .speed small { grid-column: 1 / -1; min-height: 1.35em; }
@@ -246,7 +246,21 @@ dialog.family[open] { display: flex; flex-direction: column; gap: 6px; }
 .kin:hover { border-color: var(--door); }
 .twig { border-radius: 16px; font-size: .82rem; }
 
+/* ---- 写真 */
+.view { overflow: hidden; }
+.finder { position: absolute; pointer-events: none; border: 3px solid #fff; border-radius: 4px; box-shadow: 0 0 0 2px rgb(20 45 48 / .55), 0 0 0 4000px rgb(20 45 48 / .5); }
+.finder[hidden], .play > [hidden] { display: none; }
+.room.framing { touch-action: none; cursor: move; }
+.play > .camera { flex-wrap: wrap; justify-content: center; }
+.play > .camera [aria-busy] { opacity: .6; }
+dialog.photo { width: min(720px, calc(100vw - 24px)); }
+.photo img { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 260px); margin: 0 auto; border-radius: 4px; box-shadow: 0 2px 12px rgb(20 45 48 / .3); }
+.photo .note { margin: 10px 0; }
+
 @media (max-width: 760px) {
+  .play > .camera { gap: 8px; }
+  .play > .camera button { padding: 6px 10px; }
+  .play > .camera .primary { min-width: 6.6em; }
   dialog.family { padding: 10px; }
   .family .tools button { padding: 6px 9px; font-size: .92rem; }
   .family .tools .group { flex-wrap: nowrap; }
@@ -258,7 +272,7 @@ dialog.family[open] { display: flex; flex-direction: column; gap: 6px; }
   .play > header .group { margin-left: auto; }
   .play > header .news { order: 3; flex-basis: 100%; min-height: 32px; padding: 0; }
   .play > nav { padding: 4px 10px; }
-  .play > footer { padding: 6px 10px max(8px, env(safe-area-inset-bottom)); }
+  .play > :is(footer, .camera) { padding: 6px 10px max(8px, env(safe-area-inset-bottom)); }
   .view aside { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 58%; border-radius: 16px 16px 0 0; }
   .charts, .sides { grid-template-columns: minmax(0, 1fr); }
   .bars .row { grid-template-columns: 7.6em minmax(0, 1fr) 3.6em 3.3em; font-size: .92rem; }

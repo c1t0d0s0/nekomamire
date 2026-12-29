@@ -8,18 +8,14 @@ import { advance, END_DAY, type Cat, type Listener } from '../sim/world';
 import { renameFavorite } from '../storage/favorites';
 import { pack, SAVE_KEY, store, type Session } from '../storage/save';
 import { catButton, catDetails, catName } from './cats';
-import { button, h, openDialog } from './dom';
+import { createCamera } from './camera';
+import { button, download, h, openDialog } from './dom';
 import { likeButton, openFavorites, type FavoriteCloud } from './favorites';
 import { openGuide } from './guide';
 import { speedControl } from './speed';
 import { openStats } from './stats';
 import { openTree } from './tree';
 
-export function download(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  h('a', { href: url, download: name }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
 export const fileName = (): string => `nekomamire-${new Date().toLocaleDateString('sv-SE')}.json`;
 
 export interface PlayOptions {
@@ -103,9 +99,17 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
       const f = floorOf(p) + step;
       if (f >= 0 && f < mansion.floors) visit(corridorOf(f));
     }
-    if (scene.selected >= 0) select(scene.selected);
+    if (scene.selected >= 0 && !camera.on) select(scene.selected);
   }
   function select(id: number, jump = false): void {
+    if (camera.on) {
+      if (id >= 0) {
+        scene.selected = id;
+        if (mansion.place[id] !== scene.place) visit(mansion.place[id]);
+        camera.aim();
+      }
+      return;
+    }
     if (id !== scene.selected) following = false;
     scene.selected = id;
     if (jump && mansion.place[id] !== scene.place) visit(mansion.place[id]);
@@ -119,10 +123,31 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
     });
     follow.setAttribute('aria-pressed', String(following));
     panel.replaceChildren(h('div', { className: 'group' }, follow, button(L('家系図', 'Family tree'), () => openTree(w, id, (x) => select(x, true))), button(L('閉じる', 'Close'), () => select(-1), 'quiet')),
-      catDetails(w, c, (x) => select(x, true), () => { renameFavorite(c); o.favorites?.favorites(); select(id); operate(); }, likeButton(c, o.favorites)));
+      catDetails(w, c, (x) => select(x, true), () => { renameFavorite(c); o.favorites?.favorites(); select(id); operate(); }, likeButton(c, o.favorites), button(L('この猫を撮る', 'Take a photo'), () => {
+        if (mansion.place[id] !== scene.place) visit(mansion.place[id]);
+        camera.enter('tall');
+      })));
     panel.scrollTo(0, 0);
     hud();
   }
+
+  // ---- 写真
+  let followed = false;
+  const camera = createCamera(scene, {
+    following: () => following && scene.selected >= 0,
+    follow: (on) => { following = on; },
+    near: () => scene.selected >= 0 && mansion.place[scene.selected] === scene.place,
+    title: (cat) => (cat ? catName(w.cats[scene.selected]) : roomName(scene.place)),
+    ready: () => !running,
+    onEnter: () => { followed = following; panel.hidden = footer.hidden = true; },
+    onLeave: () => {
+      footer.hidden = false;
+      following = followed;
+      if (scene.selected >= 0) select(scene.selected);
+      shoot.focus();
+    },
+  });
+  const shoot = button(L('写真を撮る', 'Camera'), () => camera.enter('room'));
 
   function openMap(): void {
     openDialog(L('館内図', 'Floor map'), (close) => {
@@ -155,12 +180,13 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
       })), ...(o.account ? [o.account()] : []), h('p', { className: 'note' }, L('続きはこのブラウザに自動で保存されます。閉じている間も、選んだ速さで時間が進みます。', 'Your cats are saved in this browser automatically. Time keeps passing at the speed you chose, even while the page is closed.'))]);
   }
 
+  const footer = h('footer', {}, play, shoot, left, file);
   app.replaceChildren(h('main', { className: 'play' },
     h('header', {}, h('div', { className: 'when' }, date, total), news, h('div', { className: 'group' }, button(L('統計', 'Stats'), () => openStats(w, (id) => select(id, true))), button(L('メニュー', 'Menu'), openMenu))),
     banner,
     h('nav', {}, prev, h('div', { className: 'plate' }, place, crowd), next, button(L('館内図', 'Floor map'), openMap)),
-    h('div', { className: 'view' }, canvas, panel, busy),
-    h('footer', {}, play, left, file)));
+    h('div', { className: 'view' }, canvas, camera.finder, panel, busy),
+    footer, camera.bar));
 
   function hud(): void {
     const p = scene.place;
@@ -274,19 +300,39 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
 
   // ---- 操作
   let down: { x: number; y: number } | undefined;
-  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+  let drag: { x: number; y: number } | undefined; // 撮影の枠を動かしている指の、前の位置
+  canvas.addEventListener('pointerdown', (e) => { if (!e.isPrimary) return; down = { x: e.clientX, y: e.clientY }; drag = undefined; });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!down || !e.isPrimary || !camera.framed) return;
+    if (!drag && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 8) return;
+    if (!drag) canvas.setPointerCapture(e.pointerId);
+    const from = drag ?? down;
+    const u = scene.size.w / canvas.clientWidth;
+    camera.move((e.clientX - from.x) * u, (e.clientY - from.y) * u);
+    drag = { x: e.clientX, y: e.clientY };
+  });
   canvas.addEventListener('pointercancel', () => { down = undefined; });
   canvas.addEventListener('pointerup', (e) => {
-    if (!down) return;
+    if (!down || !e.isPrimary) return;
+    if (drag) { down = drag = undefined; return; }
     const [dx, dy] = [e.clientX - down.x, e.clientY - down.y];
     down = undefined;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { go(dx < 0 ? 1 : -1); return; }
+    if (!camera.framed && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { go(dx < 0 ? 1 : -1); return; }
     if (Math.hypot(dx, dy) > 14) return;
     const r = canvas.getBoundingClientRect();
     const t = scene.hit(e.clientX - r.left, e.clientY - r.top);
-    if (!t) select(-1); else if ('cat' in t) select(t.cat); else { following = false; visit(t.place); }
+    if (!t && camera.framed) camera.center(e.clientX - r.left, e.clientY - r.top); else if (!t) select(-1); else if ('cat' in t) select(t.cat); else { following = false; visit(t.place); }
   });
+  document.addEventListener('keydown', (e) => {
+    if (!camera.on || document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape') camera.leave();
+    const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!move || !camera.framed) return;
+    e.preventDefault();
+    camera.move(move[0] * 24, move[1] * 24);
+  }, { signal });
   canvas.addEventListener('keydown', (e) => {
+    if (camera.framed) return;
     if (e.key === 'ArrowLeft') go(-1);
     if (e.key === 'ArrowRight') go(1);
   });
@@ -297,10 +343,11 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (running) return;
+    if (running || camera.taking) return;
     mansion.step(dt);
     if (following && scene.selected >= 0 && mansion.place[scene.selected] !== scene.place) visit(mansion.place[scene.selected]);
     scene.frame(dt);
+    camera.frame(dt);
   };
   const timer = setInterval(() => {
     if (document.hidden) return; // 裏にいる間の分は、戻ったときにまとめて計算する

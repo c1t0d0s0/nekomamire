@@ -5,8 +5,8 @@ import { FavoriteSync } from '../cloud/favorites';
 import { Sync, SYNC_KEY, type Choice, type Status } from '../cloud/sync';
 import { dateText, speedText } from '../sim/clock';
 import { SAVE_KEY, stored, unpack } from '../storage/save';
-import { button, h, openDialog } from './dom';
-import { download, fileName } from './play';
+import { download, button, h, openDialog } from './dom';
+import { fileName } from './play';
 
 const TEXT: Record<Status, string> = {
   'signed-out': '', expired: L('ログインが切れています。この端末での保存は続けています。', 'You have been signed out. Your cats are still saved on this device.'),

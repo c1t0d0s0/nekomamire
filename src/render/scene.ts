@@ -5,6 +5,7 @@ import { ageDays, faithful, RETIRE_DAYS, type Cat, type World } from '../sim/wor
 import { along, gateTo, PASS_TIME, through, wayOf, type Threshold } from './passage';
 import { doorsOf, drawPlace, seasonOf, sizeFor, type Door, type Size } from './room';
 import type { Perch } from './art';
+import type { Area } from './frame';
 import { blocker, clearance, heading, nearness, turnBy, type Body, type Bounds } from './steer';
 import { AGES, BUMP_TIME, drawCat, JUMP_TIME, LEAP_TIME, leapAt, Motion, POSES, RUN_SPEED, WALK_SPEED, type AgeClass, type PoseId } from './poses';
 import type { Skin } from './skin';
@@ -577,14 +578,13 @@ export class Scene {
   }
 
   // ---- 廊下
-  private corridor(dt: number): Actor[] {
+  private corridor(dt: number): void {
     const doors = doorsOf(this.place, this.mansion.rooms, this.size);
     for (const [id, trip] of this.mansion.trips) {
       if (this.mansion.place[id] === this.place && !this.actors.has(id)) this.depart(id, trip, doors);
     }
     this.fresh = false;
     for (const a of [...this.actors.values()]) this.stroll(a, dt, doors);
-    return [...this.actors.values()].filter((a) => !a.pass || a.pass.wait < 1);
   }
   /** 廊下に加わる。開いた直後だけは途中から、あとは必ず出入り口から */
   private depart(id: number, trip: Trip, doors: Door[]): void {
@@ -737,8 +737,8 @@ export class Scene {
     return { x: a.x * w, y: floor + 16 + a.y * (h - floor - 26), k: 0.8 + a.y * 0.28 };
   }
 
-  /** 猫が通るときだけドアを開ける。背景に描いてあるドアを蝶番の側へ縮め、奥を見せる */
-  private swing(g: CanvasRenderingContext2D, actors: Actor[], dt: number): void {
+  /** 猫が通るときだけドアを開ける */
+  private swing(actors: Actor[], dt: number): void {
     const { w } = this.size;
     for (const d of doorsOf(this.place, this.mansion.rooms, this.size)) {
       if (wayOf(this.place, d) !== 'door') continue;
@@ -747,15 +747,19 @@ export class Scene {
       const was = this.open.get(d.to) ?? 0;
       const k = this.still.matches ? +busy : clamp(was + (busy ? dt * 4 : -dt * 2.5), 0, 1);
       this.open.set(d.to, k);
+    }
+  }
+  /** 開いているドア。背景に描いてあるドアを蝶番の側へ縮め、奥を見せる。bg は (left, top) から u 倍で描いた背景 */
+  private paintDoors(g: CanvasRenderingContext2D, bg: HTMLCanvasElement, u: number, left = 0, top = 0): void {
+    for (const d of doorsOf(this.place, this.mansion.rooms, this.size)) {
+      const k = this.open.get(d.to);
       if (!k) continue;
-      const bg = this.bg!.canvas;
-      const u = bg.width / w;
       const leaf = d.w * (1 - 0.82 * k * k * (3 - 2 * k));
       const inside = g.createLinearGradient(0, d.y, 0, d.y + d.h);
       inside.addColorStop(0, '#5b4344'); inside.addColorStop(0.75, '#8a6a58'); inside.addColorStop(1, '#b08a68');
       g.fillStyle = inside;
       g.fillRect(d.x, d.y, d.w, d.h);
-      g.drawImage(bg, d.x * u, d.y * u, d.w * u, d.h * u, d.x, d.y, leaf, d.h);
+      g.drawImage(bg, (d.x - left) * u, (d.y - top) * u, d.w * u, d.h * u, d.x, d.y, leaf, d.h);
       g.fillStyle = `rgba(50,30,34,${0.28 * k})`;
       g.fillRect(d.x, d.y, leaf, d.h);
       g.fillStyle = '#e8dcc6';
@@ -789,48 +793,58 @@ export class Scene {
     g.drawImage(this.bg.canvas, 0, 0);
     g.scale(pw / s.w, pw / s.w);
 
-    const actors = this.place < 0 ? this.corridor(dt) : [...this.actors.values()].filter((a) => !a.hiddenBy);
-    actors.sort((a, b) => this.depth(a) - this.depth(b));
-    this.swing(g, actors, dt);
+    if (this.place < 0) this.corridor(dt);
+    const actors = this.seen();
+    this.swing(actors, dt);
+    this.paintDoors(g, this.bg.canvas, pw / s.w);
     const limit = performance.now() + (this.clock - this.openedAt < 1 ? 40 : 8); // 毛皮は少しずつ用意し、部屋に入った直後だけ急ぐ
     for (const a of actors) {
       const partner = a.partner?.skin;
       while (performance.now() < limit && (a.skin.warm() || partner?.warm()));
       if (a.skin.pending() || partner?.pending()) continue;
       a.shown = Math.min(1, a.shown + dt * 4);
-      const { x, y, k } = this.spotOf(a);
-      const at = this.threshold(a);
-      const alpha = a.pass ? at!.alpha : a.shown;
-      if (!alpha || (a.pass && a.pass.p >= 1)) continue;
-      const age = ageClass(ageDays(world, a.cat));
-      const size = age === 'kitten' ? 0.62 : 1;
-      g.save();
-      if (at?.below !== undefined) { g.beginPath(); g.rect(0, 0, this.size.w, at.below); g.clip(); } // 階段を降りると、床の下へ隠れていく
-      g.globalAlpha = alpha;
-      g.translate(x, y);
-      g.scale(k, k);
-      const on = a.perch === undefined ? undefined : this.perches[a.perch];
-      const [sx, sy] = [Math.min(on ? on.w / k + 4 : 99, (a.partner ? 78 : 54 - (a.goal ? Math.abs(Math.sin(a.yaw)) * 22 : 0)) * size), 9 * size];
-      if (a.hop) g.globalAlpha *= 1 - Math.sin(leapAt(a.hop.t) * Math.PI);
-      g.drawImage(shadow, -sx, -sy, sx * 2, sy * 2);
-      g.globalAlpha = alpha;
-      this.cat(g, a, x, y, k, (pw / s.w) * k, age, dt);
-      if (a.id === this.selected || a.partner?.id === this.selected) {
-        const dx = a.partner ? (a.id === this.selected ? -26 : 26) * size * (a.left ? -1 : 1) : 0;
-        const top = -96 * size - (this.still.matches ? 0 : Math.abs(Math.sin(this.clock * 4)) * 5);
-        g.fillStyle = '#c8553d'; g.strokeStyle = '#fff'; g.lineWidth = 2.5;
-        const m = new Path2D(`M${dx - 9} ${top - 12}h18l-9 13Z`);
-        g.stroke(m); g.fill(m);
-      }
-      g.restore();
+      this.paintCat(g, a, pw / s.w, dt);
     }
   }
+  /** 絵に出る猫を、奥から順に */
+  private seen(): Actor[] {
+    return [...this.actors.values()].filter((a) => (this.place < 0 ? !a.pass || a.pass.wait < 1 : !a.hiddenBy)).sort((a, b) => this.depth(a) - this.depth(b));
+  }
+  /** u は部屋の座標 1 あたりの画素数。photo なら、時間を進めず、選んだ印も描かない */
+  private paintCat(g: CanvasRenderingContext2D, a: Actor, u: number, dt: number, photo = false): void {
+    const { x, y, k } = this.spotOf(a);
+    const at = this.threshold(a);
+    const alpha = a.pass ? at!.alpha : photo ? 1 : a.shown;
+    if (!alpha || (a.pass && a.pass.p >= 1)) return;
+    const age = ageClass(ageDays(this.world, a.cat));
+    const size = age === 'kitten' ? 0.62 : 1;
+    g.save();
+    if (at?.below !== undefined) { g.beginPath(); g.rect(0, 0, this.size.w, at.below); g.clip(); } // 階段を降りると、床の下へ隠れていく
+    g.globalAlpha = alpha;
+    g.translate(x, y);
+    g.scale(k, k);
+    const on = a.perch === undefined ? undefined : this.perches[a.perch];
+    const [sx, sy] = [Math.min(on ? on.w / k + 4 : 99, (a.partner ? 78 : 54 - (a.goal ? Math.abs(Math.sin(a.yaw)) * 22 : 0)) * size), 9 * size];
+    if (a.hop) g.globalAlpha *= 1 - Math.sin(leapAt(a.hop.t) * Math.PI);
+    g.drawImage(shadow, -sx, -sy, sx * 2, sy * 2);
+    g.globalAlpha = alpha;
+    this.cat(g, a, x, y, k, u * k, age, dt, photo);
+    if (!photo && (a.id === this.selected || a.partner?.id === this.selected)) {
+      const dx = a.partner ? (a.id === this.selected ? -26 : 26) * size * (a.left ? -1 : 1) : 0;
+      const top = -96 * size - (this.still.matches ? 0 : Math.abs(Math.sin(this.clock * 4)) * 5);
+      g.fillStyle = '#c8553d'; g.strokeStyle = '#fff'; g.lineWidth = 2.5;
+      const m = new Path2D(`M${dx - 9} ${top - 12}h18l-9 13Z`);
+      g.stroke(m); g.fill(m);
+    }
+    g.restore();
+  }
 
-  private cat(g: CanvasRenderingContext2D, a: Actor, x: number, y: number, k: number, scale: number, age: AgeClass, dt: number): void {
+  private cat(g: CanvasRenderingContext2D, a: Actor, x: number, y: number, k: number, scale: number, age: AgeClass, dt: number, photo = false): void {
     const draw = (to: CanvasRenderingContext2D) => drawCat(to, a.skin, {
       pose: a.pose, t: a.t, yaw: a.goal || a.pose === 'bump' || a.pass || this.place < 0 ? a.yaw : 0, age, left: a.left, partner: a.partner?.skin,
-      moving: { motion: a.motion, partner: a.partner?.motion, x: x / k, dt: this.still.matches ? 1 : dt },
+      moving: { motion: a.motion, partner: a.partner?.motion, x: x / k, dt: photo ? 0 : this.still.matches ? 1 : dt },
     });
+    if (photo) { draw(g); return; }
     const { kind } = POSES[a.pose];
     const key = [a.pose, a.left, a.partner?.id, age, x, y, scale].join();
     if (a.goal || (kind !== '寝姿' && kind !== 'くつろぎ') || a.motion.settled < 1 || (a.still && a.still.key !== key)) {
@@ -856,6 +870,37 @@ export class Scene {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(a.still.canvas, ox, oy);
     g.restore();
+  }
+
+  /** いま見えているとおりに、area の範囲を w×h の絵に描き直す。猫の動きは進めない */
+  photo(area: Area, w: number, h: number): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    if (!g) throw new Error('canvas');
+    const u = w / area.w;
+    g.setTransform(u, 0, 0, u, -area.x * u, -area.y * u);
+    drawPlace(g, this.size, this.place, this.mansion.rooms, seasonOf(monthOf(this.world.day)));
+    if ([...this.open.values()].some(Boolean)) {
+      const bg = document.createElement('canvas');
+      bg.width = w; bg.height = h;
+      bg.getContext('2d')!.drawImage(c, 0, 0);
+      this.paintDoors(g, bg, u, area.x, area.y);
+      bg.width = bg.height = 0;
+    }
+    for (const a of this.seen()) {
+      while (a.skin.warm() || a.partner?.skin.warm());
+      this.paintCat(g, a, u, 0, true);
+    }
+    return c;
+  }
+  /** 猫の体の中心。ここにいなければ undefined */
+  whereIs(id: number): { x: number; y: number } | undefined {
+    const own = this.actors.get(id);
+    const a = own?.hiddenBy ?? own;
+    if (!a) return;
+    const { x, y, k } = this.spotOf(a);
+    return { x, y: y - 42 * k * AGES[ageClass(ageDays(this.world, a.cat))].scale };
   }
 
   /** 画面上の位置にあるものを返す */

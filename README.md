@@ -20,6 +20,10 @@ Nekomamire ("covered in cats") is a simulator that follows the coats and familie
 
 The game appears in Japanese if your browser is set to Japanese, and in English otherwise.
 
+<img src="docs/screenshots/photo.webp" width="60%" alt="A photo taken in the game">
+
+A photo taken in the game
+
 ## How to play
 
 1. Choose your first cats. Three or more pairs are recommended.
@@ -35,6 +39,8 @@ The game appears in Japanese if your browser is set to Japanese, and in English 
 - Press a cat to see its name, genotype, parents and kittens. Press "Follow" to keep watching it as it moves between rooms.
 - To rename a cat, press it and then "Rename" (up to 20 characters). You can also change back to its original name.
 - To save a cat you love, press it and then "Add to favorites" (up to 200 cats). Favorites stay when you start over. Choose them under "Favorites" when you start a new game, and they begin a new life at age 1 with the same coat, markings and name. Family ties are not carried over. The full list is in the menu.
+- You can take photos of your cats and rooms. Press a cat and then "Take a photo", and a portrait or landscape frame follows it. Drag the frame or use the arrow keys to move it, and press "Closer" or "Wider" to zoom. To photograph a whole room or hallway, press "Camera" at the bottom of the screen.
+- Photos are PNG files, 2048 pixels on the long side. On a computer they are downloaded. On a phone you choose where to save them from the share menu (on iPhone and iPad, "Save Image" adds them to Photos). Photos are not kept in the game or in the cloud.
 - The family tree shows ancestors above the selected cat and descendants below. Press a cat to put it at the center, and press "3 kittens" or similar to open or close a branch.
 - Your cats are saved in the browser's localStorage automatically. Time keeps passing at the speed you chose while the page is closed, unless you paused it.
 - You can export your cats to a file and open it again from the menu. Favorites are not included in the file.

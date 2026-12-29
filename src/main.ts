@@ -1,12 +1,12 @@
 import { L } from './i18n';
 import './style.css';
 import { sameHistory } from './cloud/sync';
-import { h, button, openDialog } from './ui/dom';
+import { download, h, button, openDialog } from './ui/dom';
 import { Clock } from './sim/clock';
 import { createWorld } from './sim/world';
 import { erase, stored, store, unpack, type Session } from './storage/save';
 import { startCloud, type Cloud } from './ui/account';
-import { download, fileName, mountPlay, type Play, type PlayOptions } from './ui/play';
+import { fileName, mountPlay, type Play, type PlayOptions } from './ui/play';
 import { mountSetup } from './ui/setup';
 
 const app = document.querySelector<HTMLElement>('#app')!;
