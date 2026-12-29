@@ -228,3 +228,63 @@ test('同じブラウザの別のタブとは、取り合いにならない', as
   await press(a, 'こちらで続ける');
   await expect(a.getByRole('button', { name: '時間を進める' })).toBeVisible();
 });
+
+/** 統計から、n 番目のメス猫の欄を開く */
+async function pick(page: Page, n: number): Promise<string> {
+  await press(page, '統計');
+  await page.getByRole('dialog').getByRole('button', { name: /^メス/ }).first().click();
+  await page.getByRole('dialog').last().locator('.cat').nth(n).click();
+  return (await page.locator('aside h2').textContent())!;
+}
+const liked = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('nekomamire-favorites') ?? '{"cats":[]}').cats as unknown[][]).filter((c) => !c[4]).length);
+const likesSent = (page: Page) => expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('nekomamire-favorites-sync') ?? 'null')?.clean === localStorage.getItem('nekomamire-favorites'))).toBe(true);
+
+test('お気に入りは別の端末にも届き、両方で足しても消えず、やり直しても残る', async ({ browser }, info) => {
+  const me = user();
+  const a = await device(browser, me);
+  await begin(a);
+  await pick(a, 0);
+  await press(a, '☆ お気に入りに入れる'); // ログインする前に入れたもの
+  await press(a, 'メニュー');
+  await login(a);
+  await likesSent(a);
+  await a.getByRole('dialog').getByRole('button', { name: '閉じる' }).click();
+  await sent(a);
+  const b = await device(browser, me);
+  await login(b);
+  await expect.poll(() => liked(b)).toBe(1);
+  // 圏外の間に、それぞれで別の猫を入れる
+  await b.context().setOffline(true);
+  await pick(b, 1);
+  await press(b, '☆ お気に入りに入れる');
+  await pick(a, 2);
+  await press(a, '☆ お気に入りに入れる');
+  await likesSent(a);
+  await b.context().setOffline(false);
+  await expect.poll(() => liked(b)).toBe(3);
+  await likesSent(b);
+  await wake(a);
+  await expect.poll(() => liked(a)).toBe(3);
+  // 外したことも届く
+  await press(a, '★ お気に入りから外す');
+  await likesSent(a);
+  await wake(b);
+  await expect.poll(() => liked(b)).toBe(2);
+  await b.locator('aside').getByRole('button', { name: '閉じる' }).click();
+  await reset(b);
+  await press(b, 'お気に入り');
+  await expect(b.locator('.palette button')).toHaveCount(2);
+  await b.screenshot({ path: info.outputPath('likes.png') });
+  // ログアウトするとこの端末からは消え、ログインし直すと戻る
+  await press(b, 'ログアウト');
+  await expect(b.getByRole('button', { name: 'Googleでログイン' })).toBeVisible();
+  expect(await liked(b)).toBe(0);
+  await login(b);
+  await expect.poll(() => liked(b)).toBe(2);
+  // 別の人には見えない
+  await press(b, 'ログアウト');
+  await b.evaluate((u) => { (window as { testUser?: string }).testUser = u; }, user());
+  await login(b);
+  await expect.poll(() => b.evaluate(() => localStorage.getItem('nekomamire-favorites-sync') !== null)).toBe(true); // クラウドと合わせ終えた
+  expect(await liked(b)).toBe(0);
+});

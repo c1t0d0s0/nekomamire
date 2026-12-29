@@ -9,7 +9,9 @@ import { emulator, type FirebaseConfig } from './config';
 import { CloudError, firestore, type Remote } from './remote';
 
 export interface Account {
+  /** 遊んでいる記録と、お気に入りの保存先 */
   remote: Remote;
+  favorites: Remote;
   onUser(cb: (uid: string | null) => void): void;
   /** ログインの窓を閉じたときは false */
   signIn(): Promise<boolean>;
@@ -30,8 +32,10 @@ export function connect(config: FirebaseConfig): Account {
     }
     throw new CloudError('denied');
   };
+  const origin = emulator ? 'http://127.0.0.1:8180' : 'https://firestore.googleapis.com';
   return {
-    remote: firestore(config.projectId, emulator ? 'http://127.0.0.1:8180' : 'https://firestore.googleapis.com', idToken),
+    remote: firestore('saves', config.projectId, origin, idToken),
+    favorites: firestore('favorites', config.projectId, origin, idToken),
     onUser: (cb) => { onAuthStateChanged(auth, (u) => cb(u?.uid ?? null)); },
     async signIn() {
       // エミュレーターには Google の画面がないので、だれとしてログインするかをテストから決める

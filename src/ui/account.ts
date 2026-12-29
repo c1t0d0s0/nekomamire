@@ -1,6 +1,7 @@
 import { L, many } from '../i18n';
 import type { Account } from '../cloud/firebase';
 import { config } from '../cloud/config';
+import { FavoriteSync } from '../cloud/favorites';
 import { Sync, SYNC_KEY, type Choice, type Status } from '../cloud/sync';
 import { dateText, speedText } from '../sim/clock';
 import { SAVE_KEY, stored, unpack } from '../storage/save';
@@ -24,6 +25,10 @@ export interface Cloud {
   halt(): void;
   shared(): boolean;
   warning(): string;
+  /** お気に入りが変わった、または一覧を見る。クラウドと合わせる */
+  favorites(): void;
+  /** お気に入りについて知らせることがあれば、その文 */
+  favoritesNote(): string;
 }
 
 /** Firebase の設定がなければ undefined */
@@ -45,10 +50,17 @@ export function startCloud(o: {
   let loading: Promise<Account> | undefined;
   let waiting: string | null = null;
 
+  let user: string | null = null;
+  const liked = new FavoriteSync();
   const sync = new Sync(null, {
     current: stored, adopt: o.adopt, choose, discard,
     signOut: () => { void account?.signOut(); },
-    onStatus: refresh,
+    unsent: () => liked.pending,
+    onStatus: () => {
+      refresh();
+      // どの記録を使うかが決まり、ログインをやめないとわかってから、お気に入りを合わせる
+      if (user && account && sync.signedIn && sync.known) void liked.begin(user, account.favorites);
+    },
   });
   function refresh(): void {
     for (const [e, draw] of views) if (e.isConnected) draw(); else views.delete(e);
@@ -60,7 +72,7 @@ export function startCloud(o: {
     account.onUser((uid) => {
       waiting = null;
       if (halted) return;
-      if (!uid) sync.expire();
+      if (!uid) { user = null; liked.stop(); sync.expire(); }
       else if (document.hidden) waiting = uid; // 裏のタブは、表に出るまで手を出さない
       else begin(uid);
     });
@@ -68,6 +80,8 @@ export function startCloud(o: {
   }).catch((e) => { loading = undefined; throw e; }));
   function begin(uid: string): void {
     if (!sync.signedIn) o.resume();
+    if (user !== uid) liked.stop();
+    user = uid;
     void sync.begin(uid, account!.remote);
   }
 
@@ -84,18 +98,20 @@ export function startCloud(o: {
   async function signOut(): Promise<void> {
     busy = true;
     refresh();
-    if (sync.pending) await sync.go({});
+    await Promise.all([sync.pending && sync.go({}), liked.pending && liked.go()]);
     busy = false;
     refresh();
     const leave = () => {
       // クラウドとまだ一度も合わせていなければ、記録はこの端末にしかないので消さない
       const synced = sync.known;
+      user = null;
+      liked.forget();
       sync.forget();
       void account?.signOut();
       if (synced) o.clear();
     };
-    if (!sync.pending) { leave(); return; }
-    openDialog(L('送れていない変更があります', 'Some changes are not synced yet'), (close) => [h('p', {}, L('ログアウトすると、この端末の記録は消えます。まだクラウドに送れていない変更は戻せません。', "Signing out removes your cats from this device. Changes that haven't reached the cloud will be lost.")),
+    if (!sync.pending && !liked.pending) { leave(); return; }
+    openDialog(L('送れていない変更があります', 'Some changes are not synced yet'), (close) => [h('p', {}, L('ログアウトすると、この端末の記録とお気に入りは消えます。まだクラウドに送れていない変更は戻せません。', "Signing out removes your cats and favorites from this device. Changes that haven't reached the cloud will be lost.")),
       h('div', { className: 'group' }, Object.assign(button(L('やめる', 'Cancel'), close), { autofocus: true }), button(L('書き出す', 'Export'), () => save(stored())), button(L('ログアウトする', 'Sign out'), () => { close(); leave(); }, 'danger'))]);
   }
   const save = (text: string | null) => { if (text) download(fileName(), text); };
@@ -127,18 +143,19 @@ export function startCloud(o: {
     ]);
   }
   function discard(): Promise<boolean> { return ask<boolean>(L('前のアカウントの変更が残っています', 'Changes from another account remain'), (done) => [
-    h('p', {}, L('この端末には、別のアカウントでまだ送れていない変更があります。続けると、この端末の記録は消えます。', "This device has changes from another account that haven't synced. If you continue, the cats on this device will be removed.")),
+    h('p', {}, L('この端末には、別のアカウントでまだ送れていない変更があります。続けると、この端末の記録とお気に入りは消えます。', "This device has changes from another account that haven't synced. If you continue, the cats and favorites on this device will be removed.")),
     h('div', { className: 'group' }, button(L('ログインをやめる', 'Cancel sign-in'), () => done(false)), button(L('書き出す', 'Export'), () => save(stored())), button(L('消して続ける', 'Remove and continue'), () => done(true), 'danger')),
   ]); }
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden || halted) return;
-    if (waiting) { const uid = waiting; waiting = null; begin(uid); } else void sync.go({});
+    if (waiting) { const uid = waiting; waiting = null; begin(uid); } else { void sync.go({}); void liked.go(); }
   });
-  addEventListener('online', () => { if (!halted) void sync.go({}); });
+  addEventListener('online', () => { if (!halted) { void sync.go({}); void liked.go(); } });
   setInterval(() => {
     if (document.hidden || halted) return;
     sync.tick();
+    liked.tick();
     if (sync.known && !loading) reconnect();
   }, 5000);
   addEventListener('storage', (e) => {
@@ -174,8 +191,12 @@ export function startCloud(o: {
     },
     operated: (reset) => sync.operated(reset),
     leave: () => sync.leave(),
-    halt() { halted = true; sync.halt(); },
+    halt() { halted = true; liked.stop(); sync.halt(); },
     shared: () => sync.known,
+    favorites: () => { if (!halted) void liked.go(); },
+    favoritesNote: () => (!liked.trouble ? '' : liked.trouble === 'offline'
+      ? L('つながっていません。お気に入りはこの端末に保存し、つながったら送ります。', "You're offline. Your favorites are saved on this device and will sync when you reconnect.")
+      : L('お気に入りをクラウドに保存できません。この端末には保存しています。', "Can't save your favorites to the cloud. They are saved on this device.")),
     warning: () => (['expired', 'denied', 'big', 'newer'].includes(sync.status) ? TEXT[sync.status] : ''),
   };
   return cloud;

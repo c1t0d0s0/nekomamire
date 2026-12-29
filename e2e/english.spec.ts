@@ -47,6 +47,18 @@ test('日本語以外のブラウザでは、遊ぶ画面がすべて英語に�
   await page.locator('.cat').first().click();
   await expect(page.locator('aside')).toContainText('Genotype');
   await shot('cat');
+  await page.getByRole('button', { name: 'Add to favorites' }).click();
+  await shot('liked');
+  await page.getByRole('button', { name: 'Remove favorite' }).click();
+  await press(page, 'Menu');
+  await press(page, 'Favorite cats');
+  await shot('nolikes');
+  await press(page, 'Close');
+  await page.getByRole('button', { name: 'Add to favorites' }).click();
+  await press(page, 'Menu');
+  await press(page, 'Favorite cats');
+  await shot('likes');
+  await press(page, 'Close');
   await press(page, 'Rename');
   await shot('rename');
   await press(page, 'Cancel');
@@ -63,6 +75,13 @@ test('日本語以外のブラウザでは、遊ぶ画面がすべて英語に�
   await shot('stats');
   await page.locator('.trends').scrollIntoViewIfNeeded();
   await shot('trends');
+  await press(page, 'Close');
+  await press(page, 'Menu');
+  await press(page, 'Start over');
+  await press(page, 'Delete and start over');
+  await press(page, 'Favorites');
+  await page.locator('.palette button').click();
+  await shot('setup-likes');
 });
 
 test('デザイン確認画面も英語になる', async ({ page }) => {

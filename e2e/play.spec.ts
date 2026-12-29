@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { make } from '../src/genetics/genotype';
+
+const GENE = make({ sex: 'XXY', O: [1, 0], K: [1, 0] });
 
 const errors = new WeakMap<Page, string[]>();
 test.beforeEach(async ({ page }) => {
@@ -175,6 +178,79 @@ test('猫の名前を変え、元にも戻せる', async ({ page }, info) => {
   await page.getByRole('button', { name: `元の「${own}」に戻す` }).click();
   await expect(name).toHaveText(own);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nekomamire')!).world)).not.toContain('names');
+});
+
+test('お気に入りに入れた猫を、やり直したあとに迎えられる', async ({ page }, info) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'お気に入り', exact: true }).click();
+  await expect(page.locator('.choose')).toContainText('まだいません');
+  await begin(page);
+  await page.getByRole('button', { name: '一時停止' }).click();
+  await page.getByRole('button', { name: '統計' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^メス/ }).first().click();
+  await page.getByRole('dialog').last().locator('.cat').first().click();
+  const aside = page.locator('aside');
+  await aside.getByRole('button', { name: 'お気に入りに入れる' }).click();
+  await expect(aside.getByRole('button', { name: 'お気に入りから外す' })).toBeVisible();
+  // 入れたあとに変えた名前も、写しに届く
+  await aside.getByRole('button', { name: '名前を変える' }).click();
+  await page.getByLabel('新しい名前').fill('小太郎');
+  await page.getByLabel('新しい名前').press('Enter');
+  await page.screenshot({ path: info.outputPath('panel.png') });
+  const text = async (part: string) => (await aside.locator(part).first().textContent()) ?? '';
+  const looks = async () => `${await text('dd')} ${await text('.genes')}`;
+  const before = await looks();
+  if (info.project.name === 'phone') await aside.getByRole('button', { name: '閉じる' }).click();
+  await page.getByRole('button', { name: 'メニュー' }).click();
+  await page.getByRole('button', { name: 'お気に入りの猫' }).click();
+  await page.getByRole('button', { name: '小太郎を外す' }).click();
+  await page.getByRole('button', { name: '小太郎を戻す' }).click();
+  await page.screenshot({ path: info.outputPath('list.png') });
+  await page.getByRole('dialog').getByRole('button', { name: '閉じる' }).click();
+  await page.getByRole('button', { name: 'メニュー' }).click();
+  await page.getByRole('button', { name: '最初からやり直す' }).click();
+  await expect(page.getByRole('dialog')).toContainText('お気に入りの猫は消えません');
+  await page.getByRole('button', { name: '消してやり直す' }).click();
+
+  await page.getByRole('button', { name: '全部はずす' }).click();
+  await page.getByRole('button', { name: 'オスを迎える' }).click();
+  await page.locator('.palette button').first().click();
+  await page.getByRole('button', { name: 'お気に入り', exact: true }).click();
+  const card = page.locator('.palette button');
+  await expect(card).toContainText('小太郎');
+  // もう一度押すとはずれ、2 匹にはならない
+  await card.click();
+  await expect(card).toHaveAttribute('aria-pressed', 'true');
+  await card.click();
+  await expect(page.locator('.roster button')).toHaveCount(1);
+  await card.click();
+  await expect(page.locator('.roster')).toContainText('小太郎');
+  await page.screenshot({ path: info.outputPath('setup.png') });
+  await page.getByRole('button', { name: 'この猫たちではじめる' }).click();
+  await page.getByRole('button', { name: '一時停止' }).click();
+  await page.getByRole('button', { name: '統計' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^メス/ }).first().click();
+  await page.getByRole('dialog').last().getByRole('button', { name: '小太郎' }).click();
+  await expect(aside.locator('.who')).toContainText('メス 1歳');
+  await expect(aside.getByRole('button', { name: 'お気に入りから外す' })).toBeVisible();
+  expect(await looks()).toBe(before);
+});
+
+test('子を残せない猫だけでは、はじめられない', async ({ page }) => {
+  // オスの三毛(XXY)
+  await page.addInitScript((g) => localStorage.setItem('nekomamire-favorites', JSON.stringify({ app: 'nekomamire-favorites', version: 1, cats: [[g, 7, 1, 1, 0, 'みけお'], ['x'], [g, -1, 1, 1, 0]] })), GENE);
+  await page.goto('/');
+  await page.getByRole('button', { name: '全部はずす' }).click();
+  await page.locator('.palette button').first().click();
+  await page.getByRole('button', { name: 'お気に入り', exact: true }).click();
+  await expect(page.locator('.palette button')).toHaveCount(1);
+  await page.locator('.palette button').click();
+  const start = page.getByRole('button', { name: 'この猫たちではじめる' });
+  await expect(page.locator('.chosen')).toContainText('みけおは生まれつき子を残せない');
+  await expect(start).toBeDisabled();
+  await page.getByRole('button', { name: 'オスを迎える' }).click();
+  await page.locator('.palette button').first().click();
+  await expect(start).toBeEnabled();
 });
 
 test('20年後に統計を表示する', async ({ page }, info) => {

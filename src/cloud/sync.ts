@@ -32,6 +32,8 @@ export interface Hooks {
   adopt(text: string | null, lost: boolean): void;
   /** どちらを残すか尋ねる。first は初めてのログイン。やめたら null */
   choose(mine: string | null, theirs: string | null, first: boolean): Promise<Choice | null>;
+  /** 記録のほかに、送れていないもの(お気に入り)があるか */
+  unsent?(): boolean;
   /** 前の利用者の、送れていない操作を捨ててよいか */
   discard(): Promise<boolean>;
   signOut(): void;
@@ -91,7 +93,7 @@ export class Sync {
     const epoch = ++this.epoch;
     this.remote = remote;
     if (this.meta && this.meta.uid !== uid) {
-      if (this.meta.next && !(await this.hooks.discard())) { this.hooks.signOut(); return; }
+      if ((this.meta.next || this.hooks.unsent?.()) && !(await this.hooks.discard())) { this.hooks.signOut(); return; }
       if (this.epoch !== epoch) return;
       this.hooks.adopt(null, false);
       this.setMeta(null);

@@ -23,10 +23,10 @@ function setup(problem?: Node): void {
   closeDialogs();
   view = undefined;
   mountSetup(app, {
-    problem, onImport, account: cloud?.panel(),
+    problem, onImport, account: cloud?.panel(), favorites: cloud,
     onStart: (cats, speed) => {
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-      play({ world: createWorld(cats.map((c) => c.genotype), seed, cats.map((c) => c.seed)), rooms: [], clock: new Clock(speed, false, Date.now()), finished: false });
+      play({ world: createWorld(cats.map((c) => c.genotype), seed, cats.map((c) => c.seed), cats), rooms: [], clock: new Clock(speed, false, Date.now()), finished: false });
       cloud?.operated();
     },
   });
@@ -42,6 +42,7 @@ function play(s: Session, more: Partial<PlayOptions> = {}): void {
     onLeave: () => cloud?.leave(),
     onSleep: () => cloud?.halt(),
     account: cloud && (() => cloud!.panel()),
+    favorites: cloud,
     shared: () => cloud?.shared() ?? false,
     warning: () => cloud?.warning() ?? '',
     ...more,

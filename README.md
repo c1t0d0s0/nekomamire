@@ -34,10 +34,11 @@ The game appears in Japanese if your browser is set to Japanese, and in English 
 - Walking cats go around other cats. Running cats sometimes bump into another cat and get a surprise.
 - Press a cat to see its name, genotype, parents and kittens. Press "Follow" to keep watching it as it moves between rooms.
 - To rename a cat, press it and then "Rename" (up to 20 characters). You can also change back to its original name.
+- To save a cat you love, press it and then "Add to favorites" (up to 200 cats). Favorites stay when you start over. Choose them under "Favorites" when you start a new game, and they begin a new life at age 1 with the same coat, markings and name. Family ties are not carried over. The full list is in the menu.
 - The family tree shows ancestors above the selected cat and descendants below. Press a cat to put it at the center, and press "3 kittens" or similar to open or close a branch.
 - Your cats are saved in the browser's localStorage automatically. Time keeps passing at the speed you chose while the page is closed, unless you paused it.
-- You can export your cats to a file and open it again from the menu.
-- If you sign in with Google, you can see the same cats on other devices that use the same account. You can change the speed, pause, rename cats or start over from any of them, and the others catch up within about 30 seconds. You can also play without signing in.
+- You can export your cats to a file and open it again from the menu. Favorites are not included in the file.
+- If you sign in with Google, you can see the same cats on other devices that use the same account. You can change the speed, pause, rename cats or start over from any of them, and the others catch up within about 30 seconds. Favorites are shared too. When you sign out, the cats and favorites saved to the cloud are removed from that device. You can also play without signing in.
 
 ## Rules for the cats
 
@@ -108,7 +109,7 @@ Without this setup, the sign-in button doesn't appear and cats are saved only in
    const FIREBASE_APP_ID = '…';       // appId
    ```
 
-5. Deploy `firestore.rules`, which lets only the owner read and write a save. Nothing can be saved to the cloud until you do.
+5. Deploy `firestore.rules`, which lets only the owner read and write their save and favorites. Nothing can be saved to the cloud until you do. Deploy it again whenever the file changes.
 
    ```sh
    npx firebase-tools@latest login
@@ -117,7 +118,7 @@ Without this setup, the sign-in button doesn't appear and cats are saved only in
 
 If any of these names has a value in the environment variables, the environment variables are used instead of `config.js`. If only some of the four are set, the build fails with an error.
 
-- Each person has one document in Firestore, `saves/{uid}`. Names and email addresses are not saved.
+- Each person has one document in Firestore, `saves/{uid}`. Favorites are kept separately in `favorites/{uid}`, and changes from each device are merged cat by cat (`src/cloud/favorites.ts`). People's names and email addresses are not saved.
 - Growth and breeding are determined by the save itself, so devices stay in agreement as time passes. The save on other devices is replaced only when someone does something (`src/cloud/sync.ts`).
 - A document can hold up to 1 MiB, or about 40,000 cats. Beyond that, the game tells you and keeps saving only in the browser.
 

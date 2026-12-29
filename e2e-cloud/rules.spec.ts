@@ -36,6 +36,16 @@ test('本人だけが読み書きと削除をできる', async () => {
   expect([await remove(path, b.token), await remove(path), await remove(path, a.token)]).toEqual([403, 403, 200]);
   for (const other of [`users/${a.uid}`, `${path}/more/x`]) expect(await write(other, good(1), a.token)).toBe(403);
 });
+test('お気に入りも、本人だけが決まった形で読み書きできる', async () => {
+  const [a, b] = [await login(`f${Date.now()}`), await login(`g${Date.now()}`)];
+  const path = `favorites/${a.uid}`;
+  expect([await write(path, good(1), b.token), await write(path, good(1)), await write(path, good(2), a.token)]).toEqual([403, 403, 403]);
+  expect(await write(path, good(1), a.token)).toBe(200);
+  expect([await read(path, a.token), await read(path, b.token), await read(path), await read('favorites', a.token)]).toEqual([200, 403, 403, 403]);
+  expect([await write(path, good(2), b.token), await write(path, good(3), a.token), await write(path, { ...good(2), data: { stringValue: 'x'.repeat(200_001) } }, a.token)]).toEqual([403, 403, 403]);
+  expect(await write(path, { ...good(2), data: { stringValue: 'x'.repeat(200_000) } }, a.token)).toBe(200);
+  expect([await remove(path, b.token), await remove(path, a.token)]).toEqual([403, 200]);
+});
 test('形の違う書き込みと、更新番号が続いていない書き込みを断る', async () => {
   const { uid, token } = await login(`t${Date.now()}`);
   const path = `saves/${uid}`;

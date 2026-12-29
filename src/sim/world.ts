@@ -42,12 +42,14 @@ function addCat(w: World, genotype: number, birth: number, mother = NONE, father
   return c;
 }
 
-/** 最初の猫は 1〜2 歳で、互いに血縁はない。looks には選んだ模様の種を渡せる */
-export function createWorld(genotypes: number[], seed: number, looks: number[] = []): World {
+/** 最初の猫は 1〜2 歳で、互いに血縁はない。looks には選んだ模様の種を、more には名前と年齢(日数)を渡せる */
+export function createWorld(genotypes: number[], seed: number, looks: number[] = [], more: { name?: string; age?: number }[] = []): World {
   const w: World = { day: 0, rng: new Rng(seed), cats: [] };
   genotypes.forEach((g, i) => {
     const c = addCat(w, g, -YEAR - w.rng.int(YEAR));
     c.seed = looks[i] ?? c.seed;
+    if (more[i]?.age !== undefined) c.birth = -more[i].age!;
+    if (more[i]?.name) c.name = more[i].name;
   });
   return w;
 }

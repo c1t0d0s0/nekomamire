@@ -5,9 +5,11 @@ import { Rng } from '../rng';
 import { dateText, remainingText } from '../sim/clock';
 import { corridorOf, floorOf, Mansion, PER_FLOOR, roomName, themeOf } from '../sim/mansion';
 import { advance, END_DAY, type Cat, type Listener } from '../sim/world';
+import { renameFavorite } from '../storage/favorites';
 import { pack, SAVE_KEY, store, type Session } from '../storage/save';
 import { catButton, catDetails, catName } from './cats';
 import { button, h, openDialog } from './dom';
+import { likeButton, openFavorites, type FavoriteCloud } from './favorites';
 import { openGuide } from './guide';
 import { speedControl } from './speed';
 import { openStats } from './stats';
@@ -31,6 +33,7 @@ export interface PlayOptions {
   onSleep(): void;
   /** ログインの状態とボタン */
   account?(): Node;
+  favorites?: FavoriteCloud;
   /** すべての端末で記録を共有しているか */
   shared(): boolean;
   /** 保存について知らせることがあれば、その文 */
@@ -116,7 +119,7 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
     });
     follow.setAttribute('aria-pressed', String(following));
     panel.replaceChildren(h('div', { className: 'group' }, follow, button(L('家系図', 'Family tree'), () => openTree(w, id, (x) => select(x, true))), button(L('閉じる', 'Close'), () => select(-1), 'quiet')),
-      catDetails(w, c, (x) => select(x, true), () => { select(id); operate(); }));
+      catDetails(w, c, (x) => select(x, true), () => { renameFavorite(c); o.favorites?.favorites(); select(id); operate(); }, likeButton(c, o.favorites)));
     panel.scrollTo(0, 0);
     hud();
   }
@@ -141,12 +144,13 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
   function openMenu(): void {
     openDialog(L('メニュー', 'Menu'), (close) => [speed.element, h('div', { className: 'menu' },
       button(L('毛色図鑑', 'Coat guide'), () => { close(); openGuide(); }),
+      button(L('お気に入りの猫', 'Favorite cats'), () => { close(); openFavorites(o.favorites); }),
       button(L('ファイルに書き出す', 'Export to a file'), () => { exportFile(); close(); }),
       button(L('ファイルから読み込む', 'Open a save file'), () => { close(); file.click(); }),
       button(L('最初からやり直す', 'Start over'), () => {
         close();
         openDialog(L('最初からやり直しますか?', 'Start over?'), (shut) => [h('p', {}, L(`${o.shared() ? 'ログイン中のすべての端末で、' : ''}${w.cats.length}匹の記録が消えます。残したいときは、先にファイルへ書き出してください。`,
-          `This deletes ${w.cats.length === 1 ? 'your cat' : `all ${w.cats.length} cats`}${o.shared() ? ' on every device where you are signed in' : ''}. Export them to a file first if you want to keep them.`)),
+          `This deletes ${w.cats.length === 1 ? 'your cat' : `all ${w.cats.length} cats`}${o.shared() ? ' on every device where you are signed in' : ''}. Export them to a file first if you want to keep them.`)), h('p', {}, L('お気に入りの猫は消えません。', 'Your favorite cats are kept.')),
           h('div', { className: 'group' }, Object.assign(button(L('やめる', 'Cancel'), shut), { autofocus: true }), button(L('書き出す', 'Export'), exportFile), button(L('消してやり直す', 'Delete and start over'), () => { shut(); stop(); o.onReset(); }, 'danger'))]);
       })), ...(o.account ? [o.account()] : []), h('p', { className: 'note' }, L('続きはこのブラウザに自動で保存されます。閉じている間も、選んだ速さで時間が進みます。', 'Your cats are saved in this browser automatically. Time keeps passing at the speed you chose, even while the page is closed.'))]);
   }

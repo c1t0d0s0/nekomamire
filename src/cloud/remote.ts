@@ -1,5 +1,5 @@
 /**
- * クラウドの保存先(saves/{uid} の 1 文書)とのやりとり。
+ * クラウドの保存先(利用者ごとの 1 文書)とのやりとり。遊んでいる記録は saves/{uid}、お気に入りは favorites/{uid}。
  *
  * Firestore の REST API を直接使う。文書の更新時刻を条件にした書き込みで先着順を守れ、
  * 返事に入っているサーバーの時刻で端末の時計のずれを測れて、画面を閉じる間際の送信(keepalive)もできるため。
@@ -28,7 +28,7 @@ export class CloudError extends Error {
 /** keepalive で送れるのは 64KB まで */
 const KEEPALIVE = 60_000;
 
-export function firestore(projectId: string, origin: string, idToken: (fresh: boolean) => Promise<string>): Remote {
+export function firestore(collection: 'saves' | 'favorites', projectId: string, origin: string, idToken: (fresh: boolean) => Promise<string>): Remote {
   const root = `projects/${projectId}/databases/(default)/documents`;
   async function call(method: string, body: unknown, leaving = false): Promise<any> {
     const text = JSON.stringify(body);
@@ -52,7 +52,7 @@ export function firestore(projectId: string, origin: string, idToken: (fresh: bo
     }
     throw new CloudError('denied', '401');
   }
-  const name = (uid: string) => `${root}/saves/${uid}`;
+  const name = (uid: string) => `${root}/${collection}/${uid}`;
   return {
     async read(uid, full) {
       const list = await call('batchGet', { documents: [name(uid)], ...(full ? {} : { mask: { fieldPaths: ['rev', 'op'] } }) });
