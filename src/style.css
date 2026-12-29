@@ -163,6 +163,7 @@ dd { margin: 0; }
 .genes { font-size: .86rem; }
 .play > :is(footer, .camera) { display: flex; align-items: center; gap: 8px 14px; padding: 8px 14px max(8px, env(safe-area-inset-bottom)); background: var(--paper); border-top: 2px solid var(--line); }
 .play > :is(footer, .camera) .primary { min-width: 9em; }
+.play > footer button { flex: none; white-space: nowrap; }
 .play > :is(footer, .camera) .left { color: var(--muted); font-variant-numeric: tabular-nums; }
 .speed { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 12px; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .speed input { grid-column: 1 / -1; width: 100%; margin: 0; min-height: 44px; }
@@ -273,6 +274,9 @@ dialog.photo { width: min(720px, calc(100vw - 24px)); }
   .play > header .news { order: 3; flex-basis: 100%; min-height: 32px; padding: 0; }
   .play > nav { padding: 4px 10px; }
   .play > :is(footer, .camera) { padding: 6px 10px max(8px, env(safe-area-inset-bottom)); }
+  .play > footer:not(.camera) { flex-wrap: wrap; gap: 4px 8px; }
+  .play > footer:not(.camera) .primary { min-width: 7.5em; }
+  .play > footer .left { flex: 1 1 5em; }
   .view aside { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 58%; border-radius: 16px 16px 0 0; }
   .charts, .sides { grid-template-columns: minmax(0, 1fr); }
   .bars .row { grid-template-columns: 7.6em minmax(0, 1fr) 3.6em 3.3em; font-size: .92rem; }

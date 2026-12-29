@@ -396,3 +396,19 @@ test('目と肌の遺伝子がなかった頃の記録も続きから遊べる',
   await page.getByRole('button', { name: '時間を進める' }).click();
   await expect.poll(async () => JSON.parse(JSON.parse(await page.evaluate(() => localStorage.getItem('nekomamire')!)).world).version, { timeout: 30_000 }).toBe(2);
 });
+
+test('画面下のボタンの文字は、狭い画面でも折り返さない', async ({ page }) => {
+  await begin(page);
+  const lines = () => page.locator('.play > footer button').evaluateAll((all) => all.map((b) => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size; }));
+  const { height } = page.viewportSize()!;
+  for (const name of ['一時停止', '時間を進める']) {
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height });
+      await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+      expect(await lines(), `${name} ${width}`).toEqual([1, 1]);
+      expect((await page.locator('.play > footer .left').boundingBox())!.width, `${name} ${width}`).toBeGreaterThan(60); // 横の説明が縦書きのようにならない
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    await page.getByRole('button', { name, exact: true }).click();
+  }
+});
