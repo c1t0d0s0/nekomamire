@@ -2,17 +2,19 @@ import { L } from '../i18n';
 import type { Look, Pigment, Tabby } from '../genetics/phenotype';
 import { Rng } from '../rng';
 
-/** 体の向きごとの模様。胴(または頭)が (-1,-1) から (1,1) に収まる座標で描き、外側は足先まで続ける */
-export type Layout = 'head' | 'side' | 'curl' | 'front' | 'belly' | 'back' | 'nape';
+/** 体の向きごとの模様。nape は顔を伏せて手前に来た後頭部、hood は後ろ姿で背中の向こうにある後頭部。胴(または頭)が (-1,-1) から (1,1) に収まる座標で描き、外側は足先まで続ける */
+export type Layout = 'head' | 'side' | 'curl' | 'front' | 'belly' | 'back' | 'nape' | 'hood';
 const SIZE: Record<Layout, [number, number]> = {
   head: [200, 160], side: [240, 128], curl: [190, 120], front: [150, 132], belly: [240, 128],
-  back: [130, 116], nape: [150, 120],
+  back: [130, 116], nape: [150, 120], hood: [150, 120],
 };
 /** 模様を描いておく範囲。胴の何倍までか */
 export const REACH: Record<Layout, [number, number]> = {
   head: [1.25, 1.25], side: [1.9, 2.1], curl: [1.5, 1.5], front: [1.9, 1.5], belly: [1.9, 2.1],
-  back: [1.9, 1.5], nape: [1.25, 1.25],
+  back: [1.9, 1.5], nape: [1.25, 1.25], hood: [1.25, 1.25],
 };
+/** 後ろ姿の後頭部(hood)の場所を、背中(back)の座標へ写す。首で模様がつながるようにする */
+const onBack = (x: number, y: number): [number, number] => [x * 1.18, y * 0.8 - 1.22];
 
 export const WHITE = '#fffefb';
 const SOLID: Record<Pigment, string> = {
@@ -127,7 +129,7 @@ export type EyeWish = EyeColor | 'auto' | 'odd';
 /** ブチの斑点。中心と大きさ */
 type Spot = [x: number, y: number, r: number];
 /** 縦横の見た目の比。斑点を丸く保つ */
-const ASPECT: Record<Layout, number> = { head: 1.25, side: 2.05, curl: 1.6, front: 0.92, belly: 2.05, back: 0.92, nape: 1.25 };
+const ASPECT: Record<Layout, number> = { head: 1.25, side: 2.05, curl: 1.6, front: 0.92, belly: 2.05, back: 0.92, nape: 1.25, hood: 1.25 };
 
 /** 1 匹ぶんの毛皮。模様は種から決まるので、いつ描いても同じになる */
 export class Skin {
@@ -234,7 +236,9 @@ export class Skin {
   }
 
   /** 三毛は大きなまだら、サビは細かいまだら */
-  private orangeAt(layout: Layout, x: number, y: number): number {
+  private orangeAt(layout: Layout, x: number, y: number): number { return smooth(0.48, 0.52, this.patches(layout, x, y)); }
+  private patches(layout: Layout, x: number, y: number): number {
+    if (layout === 'hood') return lerp(this.patches('nape', x, y), this.patches('back', ...onBack(x, y)), smooth(-0.2, 0.5, y));
     const calico = this.look.white > 0;
     const f = calico ? 1.35 : 2.5;
     const o = layout.length * 9.7;
@@ -242,7 +246,7 @@ export class Skin {
     if (!calico) n = n * 0.6 + this.patch(x * 6.5 + o, y * 6.5 + 50) * 0.4;
     // 顔は左右で色が分かれやすくする。後頭部もそれに続く
     if (layout === 'head' || layout === 'nape') n = n * 0.65 + 0.175 + (this.tilt > 0 ? x : -x) * 0.2;
-    return smooth(0.48, 0.52, n);
+    return n;
   }
 
   /** 白斑は腹・足先・あごから背中へ広がる */
@@ -250,6 +254,8 @@ export class Skin {
     if (this.look.dominantWhite) return 1;
     const a = this.amount;
     if (a === 0) return 0;
+    // ブチは、耳のまわりの斑点と背中の斑点のどちらかがあれば色が付く
+    if (layout === 'hood') return Math.min(this.spots.head ? this.white('nape', x, y) : 1, this.white('back', ...onBack(x, y)));
     const n = (this.wobble(x * 2.2 + layout.length * 5, y * 2.2) - 0.5) * 0.36;
     if (this.spots.head) {
       let near = 9;
@@ -274,6 +280,7 @@ export class Skin {
       case 'front': v = 0.34 + a * 0.75 - Math.abs(x) * lerp(1.1, 0.55, a) + smooth(0.6, 1, y) * 0.4 + n * 0.6; break;
       case 'back': v = y - lerp(1.2, -0.7, a) + Math.abs(x) * 0.25 + n; break;
       case 'nape': v = y - lerp(1.7, -0.1, a) + n; break;
+      default: return 0; // hood は上で決めている
       case 'belly': v = a * 1.3 + 0.25 - Math.min(1, Math.abs(y)) * (y < 0 ? 0.25 : 0.85) + smooth(1.1, 1.7, -y) * 0.9 + n; break;
     }
     return smooth(-0.02, 0.02, v);
@@ -302,6 +309,7 @@ export class Skin {
       case 'belly': return 0.92 * (1 - smooth(0.45, 1, Math.hypot(x * 0.8, y) + hair * 0.6));
       case 'back': return 0.75 * smooth(0.35, 0.95, Math.abs(x) + hair) * (1 - smooth(0.75, 1.05, y));
       case 'nape': return 0.6 * smooth(0.4, 1, y + hair);
+      case 'hood': return this.smokeAt('back', ...onBack(x, y)) * smooth(-0.2, 0.5, y);
     }
   }
 
@@ -364,6 +372,7 @@ export class Skin {
       }
     }
     if (layout === 'head' || layout === 'nape') this.masked(layout, out, (x, y) => 1 - smooth(1.01, 1.13, Math.hypot(x, y)));
+    if (layout === 'hood') this.masked(layout, out, (x, y) => (1 - smooth(1.01, 1.13, Math.hypot(x, y))) * (1 - smooth(0.1, 0.7, y)));
     this.cache.set(key, out);
     return out;
   }
@@ -412,7 +421,7 @@ function scatter(r: Rng, headOnly: boolean): Record<Layout, Spot[]> {
   const only = r.chance(0.5) ? 1 : -1;
   const ear = (s: number): Spot => [j(0.68 * s, 0.05), j(-0.75, 0.1), r.range(0.62, headOnly ? 0.75 : 0.95)];
   const head = both ? [ear(-1), ear(1)] : [ear(only)];
-  if (headOnly) return { head, side: [], curl: [], front: [], belly: [], back: [], nape: [] };
+  if (headOnly) return { head, side: [], curl: [], front: [], belly: [], back: [], nape: [], hood: [] };
   const big = () => r.range(0.62, 0.9);
   const small = () => r.range(0.24, 0.4);
   return {
@@ -421,7 +430,7 @@ function scatter(r: Rng, headOnly: boolean): Record<Layout, Spot[]> {
     curl: [[j(-0.75), j(-0.25), big()], [j(0), j(-0.8), big()], [j(-0.4), j(0.5), small()]],
     front: [[j(-0.95), j(0.15), r.range(0.5, 0.7)], [j(0.95), j(-0.2), r.range(0.4, 0.6)], [j(0.85), j(0.7), small()]],
     belly: [[j(-0.65), j(0.95), big()], [j(0.35), j(1), big()], [j(-0.1), j(0.1), small()]],
-    back: [[j(-0.45), j(-0.35), r.range(0.55, 0.8)], [j(0.6), j(0.3), r.range(0.35, 0.5)]], nape: [],
+    back: [[j(-0.45), j(-0.35), r.range(0.55, 0.8)], [j(0.6), j(0.3), r.range(0.35, 0.5)]], nape: [], hood: [],
   };
 }
 
@@ -452,7 +461,7 @@ function stripes(g: Ctx, layout: Layout, dark: string, light: string, tabby: Tab
     }
     return;
   }
-  if (layout === 'nape') {
+  if (layout === 'nape' || layout === 'hood') {
     // 額の縞は、後頭部まで続く
     for (const x of [-0.27, 0, 0.27]) stroke(g, dark, 0.14, x, -1.05, x * 1.1, -0.4, x * 0.9, x ? 0.25 : 0.5);
     return;

@@ -100,3 +100,14 @@ test('足を動かしても、縞の数と色を決める基準は一緒に動�
   const l = POSES.scratch.at(0.1).bones;
   expect(place(l, 5, true).legs[2][9]).toBeCloseTo(5 - l.legs[2][9]);
 });
+
+test('奥へ向くと、背中の模様は頭の方向へ傾き、頭は背中の向こうにあるものとして描く', () => {
+  for (const id of ['walk', 'run'] as const) for (const deg of [-90, -75, -60, -50]) {
+    const { bones, face } = POSES[id].at(0.3, (deg * Math.PI) / 180);
+    const { layout, frame: [x, y, , , rot] } = bones.coats.at(-1)!;
+    expect([layout, face.behind]).toEqual(['back', true]);
+    expect(Math.sin(rot) * (y - bones.head[1])).toBeCloseTo(Math.cos(rot) * (bones.head[0] - x));
+  }
+  expect(POSES.walk.at(0.3, Math.PI / 2).face.behind).toBe(false);
+  expect(POSES.gomen.at(0).face.behind).toBeUndefined(); // 伏せた頭は手前にある
+});

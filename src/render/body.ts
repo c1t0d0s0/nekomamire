@@ -8,7 +8,7 @@ const TAU = PI * 2;
 const LINE = 2.1;
 
 export type Eyes = 'open' | 'closed' | 'happy' | 'half' | 'wide';
-export interface Face { eyes?: Eyes; mouth?: 'w' | 'open' | 'tongue'; look?: [number, number]; down?: boolean; /** 足裏をこちらへ向けているか */ soles?: boolean }
+export interface Face { eyes?: Eyes; mouth?: 'w' | 'open' | 'tongue'; look?: [number, number]; down?: boolean; /** 後ろ姿。頭は背中の向こうにある */ behind?: boolean; /** 足裏をこちらへ向けているか */ soles?: boolean }
 export type AgeClass = 'kitten' | 'adult' | 'senior';
 
 export function line(g: Ctx, path: Path2D, width: number, color: string): void {
@@ -187,7 +187,7 @@ function drawHead(g: Ctx, skin: Skin, b: Bones, o: Face, age: AgeClass, t: numbe
   const pose = () => { g.translate(x, y); g.rotate(rot); g.scale(s, s); };
   const [ex, ey] = REACH.head;
   const fur = () => {
-    g.drawImage(skin.texture(o.down ? 'nape' : 'head'), -HEAD_W * ex, -HEAD_H * ey, HEAD_W * ex * 2, HEAD_H * ey * 2);
+    g.drawImage(skin.texture(o.behind ? 'hood' : o.down ? 'nape' : 'head'), -HEAD_W * ex, -HEAD_H * ey, HEAD_W * ex * 2, HEAD_H * ey * 2);
   };
   // 頭の毛色は、首のあたりで体の毛色へ溶けていく
   g.save(); g.clip(shape); pose(); fur(); g.restore();
@@ -209,7 +209,10 @@ function drawHead(g: Ctx, skin: Skin, b: Bones, o: Face, age: AgeClass, t: numbe
   g.save();
   const skull = new Path2D();
   skull.ellipse(0, 0, HEAD_W - 0.4, HEAD_H, 0, 0, TAU);
-  g.clip(skull); fur();
+  g.clip(skull);
+  // 後ろ姿では、首から下を塗り直さず、背中の毛並みへ溶け込ませる
+  if (o.behind) { const top = new Path2D(); top.rect(-HEAD_W, -HEAD_H, HEAD_W * 2, HEAD_H * 1.08); g.clip(top); }
+  fur();
   g.restore();
   if (!o.down) drawFace(g, skin, o, age, t, b.head);
   g.restore();

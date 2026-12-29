@@ -85,10 +85,12 @@ function standing(t: number, o: Stand = {}): Still {
   const turn = ramp(0.68, 0.78, a);
   const still = body('side', hip, chest, [hx, hy, h[2] * c], legs,
     [bx, by, bx - 15 * c - 3 * a, by + 2 - up * 0.2, bx - 9 * c - 7 * a + wave(0.7), by - 20 - up, bx + 12 * a - 17 * c + wave(1.5), by - 27 - up, 9.5, q < -0.45 ? 2 : 0]);
-  const across: Coat = { layout, frame: [(hip[0] + chest[0]) / 2, (hip[1] + chest[1]) / 2 + 5, 19.5, 23, 0], alpha: turn };
+  const [mx, my] = [(hip[0] + chest[0]) / 2, (hip[1] + chest[1]) / 2 + 5];
+  // 斜め奥を向くときは、背骨の縞が頭の縞へつながるよう、背中の模様を頭のほうへ傾ける
+  const across: Coat = { layout, frame: [mx, my, 19.5, 23, q < 0 ? Math.atan2(hx - mx, my - hy) : 0], alpha: turn };
   if (turn) still.coats = turn < 1 ? [...still.coats, across] : [across];
   // 奥へ向くと顔は頭の向こうへ回り込んで見えなくなる
-  return { bones: still, face: { look: [3 * c + (q < 0 ? 8 * a : 0), q > 0 ? q : 0], down: q < -0.75, ...o.face } };
+  return { bones: still, face: { look: [3 * c + (q < 0 ? 8 * a : 0), q > 0 ? q : 0], down: q < -0.75, behind: q < -0.75, ...o.face } };
 }
 
 /** 接地している間は床と同じ速さで後ろへ流れる足。滑って見えない */
