@@ -302,6 +302,35 @@ const poses = {
     },
     front: grains(1.4),
   },
+  eat: {
+    name: L('食べる', 'Eating'), kind: 'くつろぎ',
+    at(t) {
+      const up = ramp(0.68, 0.76, frac(t / 3.2)) * (1 - ramp(0.9, 0.99, frac(t / 3.2))); // ときどき顔を上げて、かむ
+      const bite = sin(t * 9);
+      return standing(t, {
+        y: 6, pitch: 5, feet: [[2, 0], [3, 0], [-3, 0], [-4, 0]], tail: -8, sway: 0.7,
+        head: [5 - up * 2, 15 - up * 6 + bite * (1 - up) * 1.1, 0.2 - up * 0.12 + bite * 0.015],
+        face: up > 0.5 ? { eyes: 'happy', look: [2, 0], mouth: sin(t * 14) > 0 ? 'open' : 'w' } : { eyes: 'half', look: [2, 2] },
+      });
+    },
+  },
+  drink: {
+    name: L('水を飲む', 'Drinking'), kind: 'くつろぎ',
+    at(t) {
+      const lap = sin(t * 15);
+      return standing(t, {
+        y: 6, pitch: 5, feet: [[2, 0], [3, 0], [-3, 0], [-4, 0]], tail: -4, sway: 0.9,
+        head: [5, 14 + lap * 0.6, 0.2], face: { eyes: sin(t * 0.9) > 0.3 ? 'closed' : 'half', look: [2, 2], mouth: 'tongue' },
+      });
+    },
+  },
+  lick: {
+    name: L('口をなめる', 'Licking lips'), kind: 'くつろぎ',
+    at(t) {
+      const k = sin(t * 4);
+      return standing(t, { y: 1, head: [k * 0.8, 1 + k * 0.5, k * 0.04], face: { eyes: 'happy', mouth: frac(t * 1.3) < 0.6 ? 'tongue' : 'w' } });
+    },
+  },
   jump: { name: L('ジャンプ', 'Jumping'), kind: '動き', at: jumping },
   sit: { name: L('座る', 'Sitting'), kind: 'くつろぎ', at: (t) => sitting(t, { head: [sin(t * 0.7) * 1.2, 0, sin(t * 0.7) * 0.06], face: { look: [sin(t * 0.7) * 2, 0] } }) },
   loaf: {

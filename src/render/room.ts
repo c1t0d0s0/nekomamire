@@ -4,7 +4,7 @@ import { floorOf, PER_FLOOR, roomName, themeOf, type Theme } from '../sim/mansio
 import { Art, fade, tone, type Ctx, type Perch } from './art';
 import {
   alcove, armchair, basket, bed, bookshelf, bunting, cabinet, catTower, floorLamp, hanging, ladder, lowTable, pendant, picture, planter, plant,
-  litterTray, shoji, sideTable, sofa, tableLamp, tent, toyBox, vase, wallStep, wardrobe, wicker, windowPane, zabuton, type Season,
+  dishes, litterTray, shoji, sideTable, sofa, tableLamp, tent, toyBox, vase, wallStep, wardrobe, wicker, windowPane, zabuton, type Season,
 } from './furniture';
 
 export interface Size { w: number; h: number; floor: number }
@@ -49,6 +49,20 @@ export function trayOf(place: number, s: Size): Tray | undefined {
   return { x, y: s.floor + 16 + row * (s.h - s.floor - 26), row, k, door: x + 124 * k };
 }
 const TRAYS: Record<Theme, string> = { 居間: '#8fb0a2', 和室: '#a97a52', ひだまり: '#e0b765', 遊び部屋: '#e09a84', 図書室: '#7f9a72', 寝室: '#a7a5cc' };
+
+/** 餌と水の器。x と y は 2 つの器の中央で、猫が立つ列。gap は中央から器まで */
+export interface Dishes { x: number; y: number; row: number; k: number; gap: number }
+/** 各部屋の右側に 1 組。餌を食べる猫は左、水を飲む猫は右に立つので、壁との間をあける */
+export function dishesOf(place: number, s: Size): Dishes | undefined {
+  if (place < 0) return undefined;
+  const row = s.w < s.h ? 0.8 : 0.5; // 縦長の画面では、敷物より手前
+  const k = 0.8 + row * 0.28;
+  return { x: s.w - 152 * k, y: s.floor + 16 + row * (s.h - s.floor - 26), row, k, gap: 24 };
+}
+/** 器の色と、敷物の色 */
+const DISHES: Record<Theme, [string, string]> = {
+  居間: ['#d98a72', '#8fb0a2'], 和室: ['#7f97a6', '#b08a5c'], ひだまり: ['#86ad84', '#e6c884'], 遊び部屋: ['#7fa9cf', '#edc062'], 図書室: ['#c9a25e', '#6f8f6a'], 寝室: ['#d9a3ae', '#a7a5cc'],
+};
 
 export type { Season };
 export const seasonOf = (month: number): Season =>
@@ -530,6 +544,8 @@ export function drawPlace(g: Ctx, s: Size, place: number, rooms: number, season:
     o.furnish(a, s, fl, season, right, right > 700);
     const tray = trayOf(place, s)!;
     litterTray(a, tray.x, tray.y, tray.k, TRAYS[themeOf(place)], themeOf(place) === '和室');
+    const dish = dishesOf(place, s)!;
+    dishes(a, dish.x, dish.y, dish.k, dish.gap, ...DISHES[themeOf(place)]);
     for (const d of doors) { door(a, d, L('廊下へ', 'Hallway'), '#5f8f8a'); mat(a, d.x + d.w / 2, s.floor + 6); }
   }
   // 画面の端をわずかに落として、奥行きを出す

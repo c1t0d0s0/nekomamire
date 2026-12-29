@@ -562,3 +562,37 @@ export function litterTray(a: Art, x: number, y: number, k: number, color: strin
   a.paw(0, 8.5, 5.2, fade(tone(color, -0.5), 0.75));
   g.restore();
 }
+
+/** 器の正面。食べている猫の口元に重ねる。器の中央が x = 0 */
+export const BOWL_FRONT = 'M-15.6 -4A15.6 5 0 0 0 15.6 -4L11.5 6Q11 8 8 8H-8Q-11 8 -11.5 6Z';
+/** 敷物に並べた、餌(左)と水(右)の器。(x, y) は敷物の中央で、猫が立つ列。gap は中央から器まで */
+export function dishes(a: Art, x: number, y: number, k: number, gap: number, color: string, cloth: string): void {
+  const { g, rng } = a;
+  g.save();
+  g.translate(x, y); g.scale(k, k);
+  const mat = 'M-39 -12H39Q43 -12 44 -9L48 11Q49 15 44 15H-44Q-49 15 -48 11L-44 -9Q-43 -12 -39 -12Z';
+  a.blur(mat, 'rgba(74,47,51,.35)', 4);
+  a.path(mat, a.ramp(0, -12, 0, 15, tone(cloth, -0.06), tone(cloth, 0.14)), tone(cloth, -0.4), 1.2);
+  a.path('M-38 -9H38L43 11.5H-43Z', null, fade('#fffaf0', 0.6), 1.2);
+  for (const side of [-1, 1]) {
+    g.save();
+    g.translate(side * gap, 0);
+    a.soft(0, 7, 17, 4, 0.45);
+    a.oval(tone(color, 0.3), 0, -4, 15.6, 5, tone(color, -0.42));
+    if (side < 0) {
+      a.oval('#7d5535', 0, -3.8, 13, 3.8);
+      for (let i = 0; i < 34; i++) {
+        const [u, v] = [rng.range(-1, 1), rng.range(0, 1)];
+        a.oval(['#a8713f', '#bd8650', '#93602f'][i % 3], u * 11.5, -3 - v * 4.2 * (1 - u * u), 1.9, 1.4, 'rgba(84,52,28,.55)');
+      }
+    } else {
+      a.oval(a.ramp(0, -8, 0, 0, '#8fc6dc', '#c9e8f0'), 0, -3.8, 13, 3.8);
+      a.path('M-8 -4.6Q-4 -6.4 1 -6M4 -2.4Q7 -2.6 9 -3.6', null, 'rgba(255,255,255,.85)', 1.1);
+    }
+    a.path(BOWL_FRONT, a.ramp(0, -4, 0, 8, tone(color, 0.22), tone(color, -0.1)), tone(color, -0.42), 1.3);
+    if (side < 0) a.paw(0, 4, 2.9, fade('#fffaf0', 0.95));
+    else a.path('M0 0.2C0.6 1.8 2.6 3 2.6 4.6A2.6 2.4 0 0 1 -2.6 4.6C-2.6 3 -0.6 1.8 0 0.2Z', fade('#fffaf0', 0.95));
+    g.restore();
+  }
+  g.restore();
+}

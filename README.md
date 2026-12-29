@@ -37,6 +37,7 @@ A photo taken in the game
 - Doors connect the rooms to the hallway, and stairs connect the floors.
 - Walking cats go around other cats. Running cats sometimes bump into another cat and get a surprise.
 - Every room has one litter box. Cats aged one month and older use it now and then, one at a time. They dig, do their business, cover it with litter and step out.
+- Every room has a food bowl and a water bowl. Cats aged one month and older stop by now and then to eat or drink. The bowls never run out, so there is no need to refill them.
 - Press a cat to see its name, genotype, parents and kittens. Press "Follow" to keep watching it as it moves between rooms.
 - To rename a cat, press it and then "Rename" (up to 20 characters). You can also change back to its original name.
 - To save a cat you love, press it and then "Add to favorites" (up to 200 cats). Favorites stay when you start over. Choose them under "Favorites" when you start a new game, and they begin a new life at age 1 with the same coat, markings and name. Family ties are not carried over. The full list is in the menu.
