@@ -45,13 +45,13 @@ test('毛色を拡大し、仕草一覧へ渡せる', async ({ page }) => {
 test('すべての仕草を表示し、止めてコマ送りできる', async ({ page }, info) => {
   await page.getByRole('button', { name: '仕草一覧' }).click();
   const cards = page.locator('.poses .card');
-  expect(await cards.count()).toBe(21);
-  for (let i = 0; i < 21; i++) {
+  expect(await cards.count()).toBe(24);
+  for (let i = 0; i < 24; i++) {
     await cards.nth(i).scrollIntoViewIfNeeded();
     await expect.poll(() => blanks(page)).toBe(0);
   }
   await page.getByRole('button', { name: '一時停止' }).click();
-  const shot = () => cards.nth(20).locator('canvas').evaluate((c) => {
+  const shot = () => cards.nth(23).locator('canvas').evaluate((c) => {
     const { data } = (c as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, (c as HTMLCanvasElement).width, (c as HTMLCanvasElement).height);
     return data.reduce((a, v) => (Math.imul(a, 31) + v) | 0, 7);
   });

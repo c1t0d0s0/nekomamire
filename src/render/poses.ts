@@ -229,6 +229,24 @@ export interface Pose {
   front?: Prop;
 }
 
+/** 猫トイレの砂。前足がかいた砂が、後ろへ飛ぶ */
+const SAND = ['#f3ead6', '#d9c8a4', '#e8dcc0'];
+const grains = (rate: number): Prop => (g, t) => {
+  for (let i = 0; i < 7; i++) {
+    const n = t * rate + i / 7;
+    const k = frac(n);
+    const r = frac(sin(Math.floor(n) * 12.9 + i * 78.2) * 43758.5);
+    g.save();
+    g.globalAlpha *= 1 - k * k;
+    g.fillStyle = SAND[i % 3];
+    g.beginPath(); g.arc(24 - k * (22 + r * 20), -4 - sin(k * PI) * (7 + r * 11), 1.5 + r, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(140,116,76,.6)'; g.lineWidth = 0.6; g.stroke();
+    g.restore();
+  }
+};
+/** 前足を伸ばして、手前へかく。k は 0〜1 */
+const scoop = (k: number, long: number): Foot => { const p = frac(k); return p < 0.55 ? [long * (0.6 - ease(p / 0.55)), 0] : [long * (ease((p - 0.55) / 0.45) - 0.4), sin(((p - 0.55) / 0.45) * PI) * 7]; };
+
 const poses = {
   walk: { name: L('歩く', 'Walking'), kind: '動き', at: walking },
   run: { name: L('走る', 'Running'), kind: '動き', at: running },
@@ -249,6 +267,40 @@ const poses = {
         shape(g, '#f7cf57', `${d}Z`);
       }
     },
+  },
+  dig: {
+    name: L('砂を掘る', 'Digging in litter'), kind: '動き',
+    at(t) {
+      const k = sin(t * 2.6 * TAU);
+      return standing(t, {
+        y: 3 + abs(k) * 0.5, pitch: 3.5, feet: [[0, 0], [1, 0], scoop(t * 2.6, 13), scoop(t * 2.6 + 0.5, 13)], tail: 6, sway: 0.8,
+        head: [3, 8 + k * 0.7, 0.2], face: { look: [2.5, 2] },
+      });
+    },
+    front: grains(2.6),
+  },
+  squat: {
+    name: L('しゃがむ', 'Using the litter box'), kind: '動き',
+    at(t) {
+      const b = sin(t * 2.2) * 0.5;
+      return {
+        bones: body('side', [-12, -17 + b * 0.3, 16.5], [4, -29 - b * 0.4, 14.5], [15, -53 - b, -0.03],
+          [[-13, -10, 8.5, -9, -5.5, 5.6, 0.5], [-7, -10, 8, -2, -5.5, 5.6, 0, 0, 1], [8, -21, 6.4, 12, -5.6, 5.6, 0.6], [13, -21, 6.4, 20, -5.6, 5.6, 0, 0, 1]],
+          [-25, -22, -37, -22, -44, -30, -47 + sin(t * 3) * 1.2, -43]),
+        face: { eyes: 'half', look: [2, 0] },
+      };
+    },
+  },
+  cover: {
+    name: L('砂をかける', 'Covering litter'), kind: '動き',
+    at(t) {
+      const sniff = sin(t * 1.9);
+      return standing(t, {
+        y: 2, pitch: 2.5, feet: [[0, 0], [0, 0], scoop(t * 1.4, 21), [2, 0]], tail: 9, sway: 1.1,
+        head: [4 + sniff, 6 + sniff * 1.5, 0.16 + sniff * 0.04], face: { look: [3, 2] },
+      });
+    },
+    front: grains(1.4),
   },
   jump: { name: L('ジャンプ', 'Jumping'), kind: '動き', at: jumping },
   sit: { name: L('座る', 'Sitting'), kind: 'くつろぎ', at: (t) => sitting(t, { head: [sin(t * 0.7) * 1.2, 0, sin(t * 0.7) * 0.06], face: { look: [sin(t * 0.7) * 2, 0] } }) },

@@ -525,3 +525,40 @@ export function lowTable(a: Art, x: number, base: number, w: number, winter: boo
   for (const [dx, dy] of [[-8, -47], [1, -48], [9, -47], [-3, -54], [5, -54]]) a.ball('#ee9d46', bx + dx, base + dy, 5.4);
   a.box('#ede2cc', x + w * 0.74, base - 46, 11, 10, [2, 2, 4, 4]);
 }
+
+/** 猫トイレの正面の縁。中にいる猫の手前に重ねる。猫が立つ列が y = 0 */
+export const TRAY_FRONT = 'M-63 -4Q-52 -4 -47 1H47Q52 -4 63 -4L59 13Q58 16 54 16H-54Q-58 16 -59 13Z';
+/** 屋根のない猫トイレ。出入り口は右で、砂取りマットを敷く。(x, y) は中に立つ猫の足元、k は奥行きに合わせた大きさ */
+export function litterTray(a: Art, x: number, y: number, k: number, color: string, wooden = false): void {
+  const { g, rng } = a;
+  g.save();
+  g.translate(x, y); g.scale(k, k);
+  // 砂取りマット
+  const mat = 'M56 -13H116Q120 -13 121 -9L125 10Q126 14 121 14H58Z';
+  a.blur(mat, 'rgba(74,47,51,.35)', 4);
+  a.path(mat, a.ramp(0, -13, 0, 14, '#a9a39a', '#bfb9ae'), '#7d766d', 1.2);
+  let ribs = '';
+  for (let i = 1; i < 6; i++) ribs += `M60 ${-13 + i * 4.5}H${117 + i}`;
+  a.path(ribs, null, 'rgba(255,250,238,.45)', 1);
+  a.soft(0, 13, 78, 13, 0.46);
+  // 奥と左右の縁
+  a.path('M-63 -4L-56 -31Q-55 -35 -50 -35H50Q55 -35 56 -31L63 -4L59 13H-59Z', a.ramp(0, -35, 0, 0, tone(color, 0.2), color), tone(color, -0.42));
+  a.path('M-56 1L-51 -27Q-50 -30 -47 -30H47Q50 -30 51 -27L56 1Z', a.ramp(0, -30, 0, -14, tone(color, -0.34), tone(color, -0.18)), fade(tone(color, -0.5), 0.6), 1);
+  const sand = 'M-56 3L-52.5 -18Q-26 -22 0 -19Q28 -16 52.5 -19L56 3Z';
+  a.path(sand, a.ramp(0, -20, 0, 3, '#e3d6ba', '#f3ead6'), '#c3b18d', 1);
+  a.clip(sand, () => {
+    for (let i = 0; i < 130; i++) a.oval(fade(i % 3 ? '#b7a47f' : '#fffaf0', 0.6), rng.range(-55, 55), rng.range(-19, 3), rng.range(0.6, 1.3), 0.7);
+    // 掘った跡
+    a.oval('rgba(150,128,90,.32)', -20, -9, 13, 4.2); a.oval('#f5ecd8', -5, -8, 10, 4.4, 'rgba(180,160,120,.6)');
+    a.oval('rgba(150,128,90,.24)', 29, -12, 8, 2.6);
+  });
+  // スコップは奥の縁に掛けておく
+  a.path('M-41 -29L-46 -47', null, '#6f8fa0', 4);
+  a.path('M-46 -47L-48 -53', null, '#4f6d7c', 5);
+  a.path('M-46 -30L-36 -33L-33 -21Q-38 -17 -43 -19Z', '#86a7b7', '#4f6d7c', 1.2);
+  a.path('M-41 -28l2.5 7M-38 -29l2.5 7', null, '#4f6d7c', 1);
+  a.path(TRAY_FRONT, a.ramp(0, -4, 0, 16, tone(color, 0.3), color, tone(color, -0.12)), tone(color, -0.42));
+  if (wooden) a.clip(TRAY_FRONT, () => a.path('M-63 4Q-20 2 10 5T63 4M-62 10Q-30 12 0 9T62 11', null, fade(tone(color, -0.6), 0.3), 1));
+  a.paw(0, 8.5, 5.2, fade(tone(color, -0.5), 0.75));
+  g.restore();
+}

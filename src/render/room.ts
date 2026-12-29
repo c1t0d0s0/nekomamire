@@ -4,7 +4,7 @@ import { floorOf, PER_FLOOR, roomName, themeOf, type Theme } from '../sim/mansio
 import { Art, fade, tone, type Ctx, type Perch } from './art';
 import {
   alcove, armchair, basket, bed, bookshelf, bunting, cabinet, catTower, floorLamp, hanging, ladder, lowTable, pendant, picture, planter, plant,
-  shoji, sideTable, sofa, tableLamp, tent, toyBox, vase, wallStep, wardrobe, wicker, windowPane, zabuton, type Season,
+  litterTray, shoji, sideTable, sofa, tableLamp, tent, toyBox, vase, wallStep, wardrobe, wicker, windowPane, zabuton, type Season,
 } from './furniture';
 
 export interface Size { w: number; h: number; floor: number }
@@ -36,6 +36,19 @@ export function doorsOf(place: number, rooms: number, s: Size): Door[] {
   if (down) doors.push({ x: mid - (both ? -6 : 40), y, w, h, to: place + 1 });
   return doors;
 }
+
+/** 猫トイレ。x と y は中に立つ猫の足元、row はその列の奥行き(0〜1)、k は大きさ、door は出入りする猫が立つ横位置 */
+export interface Tray { x: number; y: number; row: number; k: number; door: number }
+/** 各部屋の左端に 1 つ。廊下にはない */
+export function trayOf(place: number, s: Size): Tray | undefined {
+  if (place < 0) return undefined;
+  // 図書室は敷物が端まで来るので、縦長の画面では壁に寄せる
+  const row = themeOf(place) === '図書室' && s.w < s.h ? 0.12 : 0.26;
+  const k = 0.8 + row * 0.28;
+  const x = 18 + 64 * k;
+  return { x, y: s.floor + 16 + row * (s.h - s.floor - 26), row, k, door: x + 124 * k };
+}
+const TRAYS: Record<Theme, string> = { 居間: '#8fb0a2', 和室: '#a97a52', ひだまり: '#e0b765', 遊び部屋: '#e09a84', 図書室: '#7f9a72', 寝室: '#a7a5cc' };
 
 export type { Season };
 export const seasonOf = (month: number): Season =>
@@ -515,6 +528,8 @@ export function drawPlace(g: Ctx, s: Size, place: number, rooms: number, season:
     o.floor(fl);
     fl.light();
     o.furnish(a, s, fl, season, right, right > 700);
+    const tray = trayOf(place, s)!;
+    litterTray(a, tray.x, tray.y, tray.k, TRAYS[themeOf(place)], themeOf(place) === '和室');
     for (const d of doors) { door(a, d, L('廊下へ', 'Hallway'), '#5f8f8a'); mat(a, d.x + d.w / 2, s.floor + 6); }
   }
   // 画面の端をわずかに落として、奥行きを出す
