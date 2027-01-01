@@ -10,6 +10,13 @@ import { button, h, openDialog } from './dom';
 
 /** クラウドとのやりとり。ログインを使わないときは undefined */
 export interface FavoriteCloud { favorites(): void; favoritesNote(): string }
+/** いま一緒に暮らしている猫の居場所。遊んでいないときは undefined */
+export interface Whereabouts {
+  /** いる部屋か廊下の名前。一緒に暮らしていなければ undefined */
+  find(key: string): string | undefined;
+  /** その猫のところへ移る */
+  go(key: string): void;
+}
 
 export const favoriteName = (f: Favorite): string => f.name ?? nameOf(f.seed);
 export const looksText = (c: Pick<Cat, 'genotype'>): string => `${term(isMale(c.genotype) ? 'オス' : 'メス')} ${term(categoryOf(phenotype(c.genotype))).toLowerCase()}`;
@@ -62,18 +69,27 @@ export function likeButton(c: Cat, cloud?: FavoriteCloud): HTMLButtonElement {
 }
 
 /** 一覧。外した猫も、閉じるまでは残して戻せるようにする */
-export function openFavorites(cloud?: FavoriteCloud): void {
+export function openFavorites(cloud?: FavoriteCloud, where?: Whereabouts): void {
   const box = h('div', { className: 'likes' });
   const count = h('p', { className: 'note' });
   const note = h('p', { className: 'note' });
   const rows = new Map<string, (own?: Favorite) => void>();
+  const places: (() => void)[] = [];
   const draw = () => {
     const list = favorites();
     for (const f of list) {
       if (rows.has(keyOf(f))) continue;
       const [name, act] = [h('b'), button('', () => { if (isFavorite(f)) { removeFavorite(shown); cloud?.favorites(); } else like(shown, cloud); })];
       let shown = f;
-      const row = h('div', { className: 'like' }, picture(f, 57), h('span', {}, name, h('small', {}, looksText(f))), act);
+      const [at, absent] = [button('', () => { d?.close(); where?.go(keyOf(f)); }, 'at'), h('small', {}, L('いまは暮らしていません', 'Not living here now'))];
+      const row = h('div', { className: 'like' }, picture(f, 57), h('span', {}, name, h('small', {}, looksText(f)), ...(where ? [at, absent] : [])), act);
+      if (where) places.push(() => {
+        const text = where.find(keyOf(f));
+        at.hidden = !(absent.hidden = text !== undefined);
+        if (text === undefined) return;
+        at.textContent = text;
+        at.setAttribute('aria-label', L(`${text}にいる${favoriteName(shown)}を見る`, `${text}: go to ${favoriteName(shown)}`));
+      });
       rows.set(keyOf(f), (own) => {
         shown = own ?? shown;
         name.textContent = favoriteName(shown);
@@ -85,12 +101,17 @@ export function openFavorites(cloud?: FavoriteCloud): void {
     }
     const now = new Map(list.map((f) => [keyOf(f), f]));
     for (const [key, update] of rows) update(now.get(key));
+    for (const update of places) update();
     count.textContent = rows.size ? L(`${list.length}匹。新しくはじめるときに、最初の猫として迎えられます。`, `${list.length} saved. You can choose them as your first cats when you start a new game.`) : HOW_TO();
     note.textContent = cloud?.favoritesNote() ?? '';
     note.hidden = !note.textContent;
   };
+  let d: HTMLDialogElement | undefined;
   draw();
-  const d = openDialog(L('お気に入りの猫', 'Favorite cats'), () => [count, note, box], 'wide');
-  watch(() => { if (!d.isConnected) return false; draw(); return true; });
+  const hint = h('p', { className: 'note' }, L('部屋の名前を押すと、その猫のところへ移ります。', 'Press a room name to go to that cat.'));
+  d = openDialog(L('お気に入りの猫', 'Favorite cats'), () => [count, ...(where && rows.size ? [hint] : []), note, box], 'wide');
+  // 猫は部屋を移るので、開いている間は書き直す
+  const timer = setInterval(() => { if (!d?.isConnected) clearInterval(timer); else for (const update of places) update(); }, 500);
+  watch(() => { if (!d?.isConnected) return false; draw(); return true; });
   cloud?.favorites();
 }

@@ -5,12 +5,12 @@ import { Rng } from '../rng';
 import { dateText, remainingText } from '../sim/clock';
 import { corridorOf, floorOf, Mansion, PER_FLOOR, roomName, themeOf } from '../sim/mansion';
 import { advance, END_DAY, type Cat, type Listener } from '../sim/world';
-import { renameFavorite } from '../storage/favorites';
+import { keyOf, renameFavorite } from '../storage/favorites';
 import { pack, SAVE_KEY, store, type Session } from '../storage/save';
 import { catButton, catDetails, catName } from './cats';
 import { createCamera } from './camera';
 import { button, download, h, openDialog } from './dom';
-import { likeButton, openFavorites, type FavoriteCloud } from './favorites';
+import { likeButton, openFavorites, type FavoriteCloud, type Whereabouts } from './favorites';
 import { openGuide } from './guide';
 import { speedControl } from './speed';
 import { openStats } from './stats';
@@ -131,6 +131,21 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
     hud();
   }
 
+  /** お気に入りの猫の居場所。猫は増えるだけなので、増えた分だけ書き足す */
+  const ids = new Map<string, number>();
+  let known = 0;
+  const idOf = (key: string): number | undefined => {
+    for (; known < w.cats.length; known++) { const k = keyOf(w.cats[known]); if (!ids.has(k)) ids.set(k, known); }
+    return ids.get(key);
+  };
+  const whereabouts: Whereabouts = {
+    find: (key) => {
+      const p = mansion.place[idOf(key) ?? -1];
+      return p === undefined ? undefined : p < 0 ? roomName(p) : `${roomName(p)} ${term(themeOf(p))}`;
+    },
+    go: (key) => { const id = idOf(key); if (id !== undefined && mansion.place[id] !== undefined) select(id, true); },
+  };
+
   // ---- 写真
   let followed = false;
   const camera = createCamera(scene, {
@@ -169,7 +184,7 @@ export function mountPlay(app: HTMLElement, s: Session, o: PlayOptions): Play {
   function openMenu(): void {
     openDialog(L('メニュー', 'Menu'), (close) => [speed.element, h('div', { className: 'menu' },
       button(L('毛色図鑑', 'Coat guide'), () => { close(); openGuide(); }),
-      button(L('お気に入りの猫', 'Favorite cats'), () => { close(); openFavorites(o.favorites); }),
+      button(L('お気に入りの猫', 'Favorite cats'), () => { close(); openFavorites(o.favorites, whereabouts); }),
       button(L('ファイルに書き出す', 'Export to a file'), () => { exportFile(); close(); }),
       button(L('ファイルから読み込む', 'Open a save file'), () => { close(); file.click(); }),
       button(L('最初からやり直す', 'Start over'), () => {

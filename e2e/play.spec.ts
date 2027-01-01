@@ -180,6 +180,43 @@ test('猫の名前を変え、元にも戻せる', async ({ page }, info) => {
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nekomamire')!).world)).not.toContain('names');
 });
 
+test('お気に入りの一覧から、猫がいる部屋へ移れる', async ({ page }, info) => {
+  await begin(page);
+  await away(page, 365 * 9);
+  await page.getByRole('dialog').getByRole('button', { name: '閉じる' }).click();
+  await page.getByRole('button', { name: '一時停止' }).click();
+  // 101号室から離れた部屋の猫と、一緒に暮らしていない猫を入れておく
+  const title = page.locator('.plate h1');
+  await page.getByRole('button', { name: '館内図' }).click();
+  await page.locator('.building .floor').first().getByRole('button').last().click();
+  await expect(title).not.toContainText('101');
+  await page.locator('.news').click();
+  const aside = page.locator('aside');
+  await aside.getByRole('button', { name: 'お気に入りに入れる' }).click();
+  const who = (await aside.getByRole('heading').first().textContent())!;
+  await page.evaluate((g) => {
+    const d = JSON.parse(localStorage.getItem('nekomamire-favorites')!);
+    d.cats.push([g, 7, 1, 1, 0, 'みけお']);
+    localStorage.setItem('nekomamire-favorites', JSON.stringify(d));
+  }, GENE);
+  await aside.getByRole('button', { name: '閉じる' }).click();
+  await page.getByRole('button', { name: '館内図' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^101/ }).click();
+  await expect(title).toContainText('101');
+  await page.getByRole('button', { name: 'メニュー' }).click();
+  await page.getByRole('button', { name: 'お気に入りの猫' }).click();
+  const list = page.getByRole('dialog');
+  await expect(list.locator('.like', { hasText: 'みけお' })).toContainText('いまは暮らしていません');
+  await expect(list.locator('.like', { hasText: 'みけお' }).locator('.at')).toBeHidden();
+  const at = list.locator('.like', { hasText: who }).locator('.at');
+  await expect(at).toHaveText(/^\d+(号室 .+|階の廊下)$/);
+  await page.screenshot({ path: info.outputPath('where.png') });
+  const text = (await at.textContent())!;
+  await at.click();
+  await expect(list).toBeHidden();
+  await expect(aside).toContainText(who);
+  await expect(title).toHaveText(text);
+});
 test('お気に入りに入れた猫を、やり直したあとに迎えられる', async ({ page }, info) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'お気に入り', exact: true }).click();
